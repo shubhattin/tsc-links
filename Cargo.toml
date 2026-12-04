@@ -5,48 +5,64 @@ edition = "2024"
 publish = false
 
 [dependencies]
-axum = { version = "0.8", features = ["multipart"] }
-dotenvy = "0.15"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
-tokio = { version = "1", features = ["full"] }
-tower = { version = "0.5" }
-tower-http = { version = "0.6", features = ["limit"] }
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1"
 chrono = { version = "0.4", features = ["serde"] }
+dotenvy = "0.15"
+http = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 nanoid = "0.4"
-sea-orm = { version = "2.0", default-features = false, features = [
-    "macros",
-    "runtime-tokio-rustls",
-    "sqlx-postgres",
-    "with-chrono",
-] }
 redis = { version = "1.8", default-features = false, features = [
     "tokio-rustls-comp",
     "tls-rustls-webpki-roots",
     "connection-manager",
 ] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+sea-orm = { version = "2.0", default-features = false, features = [
+    "macros",
+    "runtime-tokio-rustls",
+    "sqlx-postgres",
+    "with-chrono",
+] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+topcoat = { version = "0.12.1", features = [
+    "icon-iconify",
+    "multipart",
+    "tailwind",
+    "tower",
+    "ui",
+] }
 url = "2"
-utoipa = { version = "5", features = ["axum_extras", "macros"] }
-utoipa-axum = "0.2"
+
+# Vercel entry point only (`api/vercel.rs`): axum hosts the Topcoat router as a
+# tower fallback service behind `vercel_runtime`'s `VercelLayer`.
+axum = { version = "0.8", default-features = false }
+tower = "0.5"
 vercel_runtime = { version = "2", features = ["axum"] }
 
+[build-dependencies]
+topcoat = { version = "0.12.1", default-features = false, features = ["icon-iconify", "tailwind"] }
+
+# Local server: `topcoat dev` (or `cargo run --bin main` after `topcoat asset bundle`).
 [[bin]]
 name = "main"
 path = "src/main.rs"
 
+# Vercel function (see vercel.json and build.sh).
 [[bin]]
 name = "vercel"
 path = "api/vercel.rs"
 
-[[bin]]
-name = "gen-openapi"
-path = "src/bin/gen_openapi.rs"
-
 [workspace]
-members = ["migration"]
+members = ["migration", "tools/asset-bundle"]
 resolver = "3"
+
+# Speed up dev compiles while keeping file/line numbers in backtraces.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
 
 [profile.release]
 codegen-units = 1

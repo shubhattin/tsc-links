@@ -1,0 +1,11 @@
+[package]
+name = "asset-bundle"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Same job as `topcoat asset bundle`, without installing the Topcoat CLI:
+# scan a compiled binary for `asset!` declarations and write the bundle.
+# Used by `build.sh` on Vercel.
+[dependencies]
+topcoat-asset = { version = "0.12.1", features = ["bundler"] }

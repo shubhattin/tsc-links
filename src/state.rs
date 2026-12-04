@@ -1,4 +1,4 @@
-//! Shared application state (extractable via `State<AppState>`).
+//! Shared application state, stored in the router context (`context::<AppState>(cx)`).
 //!
 //! - `db`: SeaORM Postgres pool.
 //! - `cache`: Redis slug → URL cache (no-op when `REDIS_URL` is unset/unreachable).
