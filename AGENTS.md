@@ -68,6 +68,8 @@ types), translated to JS. What bit us:
 - **`.read()` on a record's `bool`/integer field gives a reference** that
   won't type-check in conditions or comparisons. Use `.get().field` for those;
   `.read().text.to_owned()` is fine for strings.
+- Integer literals default to `usize` surrogates: `pick_year.get() - 1i32`
+  for an `i32` signal.
 - `String::contains` wants `&str`: write `hay.contains(query.trim())`.
 - Tuples render as their elements concatenated, which is how dynamic `:href`
   / `:src` values are built: `("/expenses/", id, "/invoice")`. Every branch
@@ -98,6 +100,13 @@ types), translated to JS. What bit us:
   forms posted to `/expenses/create` and `/expenses/update`, which redirect
   back and pass the result through the `flash` cookie. Those routes raise
   `BodyLimit` (default 2 MiB) to the 4 MiB invoice cap plus overhead.
+- **Navigation loading state:** `month_link` (expenses) sets
+  `data-loading` on `#expenses-month` from a `raw!` click handler; CSS
+  (`group-data-[loading]/month:`) swaps the content for a skeleton. The
+  server's HTML never has the attribute, so the morph on commit clears it
+  and SSR never shows the skeleton. Don't use a signal for this: signal
+  values are sent with the navigation request and would render the skeleton
+  on the server.
 - **Shared UI state:** the expenses page passes signal handles around in plain
   structs (`ExpenseUi`) and destructures them inside components, because
   expressions can only capture plain identifiers.

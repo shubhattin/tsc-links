@@ -22,8 +22,8 @@ use topcoat::{
     response::Response,
     route,
   },
-  runtime::{Event, Expr, Signal, expr, link, procedure, record, signal},
-  view::{View, ViewExt, attributes, class, component, element_id, view},
+  runtime::{Event, Expr, PrefetchMode, Signal, expr, prefetch_mode, procedure, record, signal},
+  view::{Attributes, Child, View, ViewExt, attributes, class, component, element_id, view},
 };
 
 use crate::components::badge::{BadgeVariant, badge};
@@ -40,7 +40,9 @@ use crate::components::empty::empty;
 use crate::components::floating::FloatingAlign;
 use crate::components::input::input;
 use crate::components::label::label;
+use crate::components::popover::{popover, popover_content, popover_trigger};
 use crate::components::select::select;
+use crate::components::skeleton::skeleton;
 use crate::components::switch::switch;
 use crate::components::textarea::textarea;
 use crate::components::toast::Toast;
@@ -650,7 +652,6 @@ pub async fn expenses_section(
   let shown_sources = main.len() + inactive.len();
   let month_total_inr: i64 = main.iter().chain(&inactive).map(|t| t.total_inr).sum();
   let has_total = month_total_inr > 0;
-  let current = Month::current();
   let return_to = expenses_url(month, filter);
   let source_count = sources.len();
   let inactive_count = inactive.len();
@@ -666,7 +667,7 @@ pub async fn expenses_section(
 
   Ok(view! {
     <div class="space-y-6">
-        <section class="rise space-y-4">
+        <section id="expenses-month" class="group/month rise space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <h2
                     class="flex items-center gap-2 text-lg font-semibold tracking-tight"
@@ -718,9 +719,9 @@ pub async fn expenses_section(
                     class="flex items-center rounded-full border bg-muted/50 p-0.5 text-xs font-medium"
                 >
                     for option in Filter::ALL {
-                        link(
-                            href: expenses_url(month, option),
+                        month_link(
                             attrs: attributes! {
+                                href=(expenses_url(month, option))
                                 aria-pressed=(if option == filter {
                                     "true"
                                 } else {
@@ -737,60 +738,7 @@ pub async fn expenses_section(
                     }
                 </div>
                 <div class="flex items-center gap-1.5">
-                    <div class="flex items-center gap-1">
-                        link(
-                            href: expenses_url(month.shift(-1), filter),
-                            attrs: attributes! {
-                                aria-label="Previous month"
-                                class=(button_variants(
-                                    ButtonVariant::Ghost,
-                                    ButtonSize::Icon,
-                                ))
-                            },
-                            icon(
-                                data: iconify_icon!("lucide:chevron-left"),
-                                attrs: attributes! { class="size-4" }
-                            )
-                        )
-                        <span
-                            class="flex items-center gap-2 rounded-lg px-1 py-1 font-medium tabular-nums"
-                            aria-live="polite"
-                        >
-                            icon(
-                                data: iconify_icon!("lucide:calendar"),
-                                attrs: attributes! { class="size-4 text-muted-foreground" }
-                            )
-                            <span class="min-w-32 text-center text-sm sm:text-base">
-                                (month.label())
-                            </span>
-                        </span>
-                        if month < current {
-                            link(
-                                href: expenses_url(month.shift(1), filter),
-                                attrs: attributes! {
-                                    aria-label="Next month"
-                                    class=(button_variants(
-                                        ButtonVariant::Ghost,
-                                        ButtonSize::Icon,
-                                    ))
-                                },
-                                icon(
-                                    data: iconify_icon!("lucide:chevron-right"),
-                                    attrs: attributes! { class="size-4" }
-                                )
-                            )
-                        } else {
-                            button(
-                                variant: ButtonVariant::Ghost,
-                                size: ButtonSize::Icon,
-                                attrs: attributes! { type="button" aria-label="Next month" disabled="" },
-                                icon(
-                                    data: iconify_icon!("lucide:chevron-right"),
-                                    attrs: attributes! { class="size-4" }
-                                )
-                            )
-                        }
-                    </div>
+                    month_switcher(month: month, filter: filter)
                     button(
                         variant: ButtonVariant::Ghost,
                         size: ButtonSize::Icon,
@@ -807,116 +755,123 @@ pub async fn expenses_section(
                 </div>
             </div>
 
-            if has_total {
-                <div
-                    class="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 sm:px-5"
-                >
-                    <span
-                        class="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10"
+            // Shown instead of the content below while a month or filter
+            // switch is loading (client navigation only, see `month_link`).
+            month_skeleton()
+            <div class="space-y-4 group-data-[loading]/month:hidden">
+                if has_total {
+                    <div
+                        class="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 sm:px-5"
                     >
-                        icon(
-                            data: iconify_icon!("lucide:wallet"),
-                            attrs: attributes! { class="size-4.5 text-primary" }
-                        )
-                    </span>
-                    <div class="min-w-0 flex-1">
-                        <p class="text-xs text-muted-foreground">"Month total"</p>
-                        <p class="truncate text-xl font-bold tabular-nums sm:text-2xl">
-                            (format_inr(month_total_inr))
-                        </p>
-                    </div>
-                </div>
-            }
-
-            if source_count == 0 {
-                <div class="rounded-2xl border">
-                    empty(
-                        icon_data: iconify_icon!("lucide:receipt-text"),
-                        title: "No sources yet",
-                        description: Some("Add a source, then record its bills."),
-                        button(
-                            attrs: attributes! {
-                                type="button"
-                                @click=$(|_e: Event| manage_open.set(true))
-                            },
-                            icon(
-                                data: iconify_icon!("lucide:plus"),
-                                attrs: attributes! { class="size-4" }
-                            )
-                            "Add source"
-                        )
-                    )
-                </div>
-            } else if filter == Filter::Billed && !month_has_bills {
-                no_bills(month: month, compact: false, ui: &ui)
-            } else {
-                if filter != Filter::Billed && !month_has_bills {
-                    no_bills(month: month, compact: true, ui: &ui)
-                }
-                if !main.is_empty() {
-                    <div class="grid items-start gap-3 md:grid-cols-2">
-                        #[key(total.source.source.key.clone())]
-                        for total in &main {
-                            source_card(total: total, ui: &ui)
-                        }
-                    </div>
-                } else if inactive.is_empty() {
-                    <div class="rounded-2xl border">
-                        empty(
-                            icon_data: iconify_icon!("lucide:receipt-text"),
-                            title: "Every source is billed",
-                            description: Some(all_billed.as_str())
-                        )
-                    </div>
-                }
-                if !inactive.is_empty() {
-                    <div class="rounded-2xl border bg-card/40">
-                        <button
-                            type="button"
-                            class="flex w-full items-center gap-2 rounded-2xl px-4 py-3 text-left text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
-                            aria-controls="inactive-sources"
-                            :aria-expanded=$(if show_inactive.get() {
-                                "true"
-                            } else {
-                                "false"
-                            })
-                            @click=$(|_e: Event| show_inactive.toggle())
+                        <span
+                            class="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10"
                         >
                             icon(
-                                data: iconify_icon!("lucide:archive"),
-                                attrs: attributes! { class="size-4 text-muted-foreground" }
+                                data: iconify_icon!("lucide:wallet"),
+                                attrs: attributes! { class="size-4.5 text-primary" }
                             )
-                            "Inactive sources"
-                            badge(variant: BadgeVariant::Secondary, (inactive_count))
-                            <span
-                                class="ml-auto text-muted-foreground transition-transform"
-                                :style=$(if show_inactive.get() {
-                                    "transform: rotate(180deg)"
-                                } else {
-                                    ""
-                                })
+                        </span>
+                        <div class="min-w-0 flex-1">
+                            <p class="text-xs text-muted-foreground">"Month total"</p>
+                            <p
+                                class="truncate text-xl font-bold tabular-nums sm:text-2xl"
                             >
-                                icon(
-                                    data: iconify_icon!("lucide:chevron-down"),
-                                    attrs: attributes! { class="size-4" }
-                                )
-                            </span>
-                        </button>
-                        <div
-                            id="inactive-sources"
-                            class="px-3 pb-3"
-                            :hidden=$(!show_inactive.get())
-                        >
-                            <div class="grid items-start gap-3 md:grid-cols-2">
-                                #[key(total.source.source.key.clone())]
-                                for total in &inactive {
-                                    source_card(total: total, ui: &ui)
-                                }
-                            </div>
+                                (format_inr(month_total_inr))
+                            </p>
                         </div>
                     </div>
                 }
-            }
+
+                if source_count == 0 {
+                    <div class="rounded-2xl border">
+                        empty(
+                            icon_data: iconify_icon!("lucide:receipt-text"),
+                            title: "No sources yet",
+                            description: Some("Add a source, then record its bills."),
+                            button(
+                                attrs: attributes! {
+                                    type="button"
+                                    @click=$(|_e: Event| manage_open.set(true))
+                                },
+                                icon(
+                                    data: iconify_icon!("lucide:plus"),
+                                    attrs: attributes! { class="size-4" }
+                                )
+                                "Add source"
+                            )
+                        )
+                    </div>
+                } else if filter == Filter::Billed && !month_has_bills {
+                    no_bills(month: month, compact: false, ui: &ui)
+                } else {
+                    if filter != Filter::Billed && !month_has_bills {
+                        no_bills(month: month, compact: true, ui: &ui)
+                    }
+                    if !main.is_empty() {
+                        <div class="grid items-start gap-3 md:grid-cols-2">
+                            #[key(total.source.source.key.clone())]
+                            for total in &main {
+                                source_card(total: total, ui: &ui)
+                            }
+                        </div>
+                    } else if inactive.is_empty() {
+                        <div class="rounded-2xl border">
+                            empty(
+                                icon_data: iconify_icon!("lucide:receipt-text"),
+                                title: "Every source is billed",
+                                description: Some(all_billed.as_str())
+                            )
+                        </div>
+                    }
+                    if !inactive.is_empty() {
+                        <div class="rounded-2xl border bg-card/40">
+                            <button
+                                type="button"
+                                class="flex w-full items-center gap-2 rounded-2xl px-4 py-3 text-left text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+                                aria-controls="inactive-sources"
+                                :aria-expanded=$(if show_inactive.get() {
+                                    "true"
+                                } else {
+                                    "false"
+                                })
+                                @click=$(|_e: Event| show_inactive.toggle())
+                            >
+                                icon(
+                                    data: iconify_icon!("lucide:archive"),
+                                    attrs: attributes! { class="size-4 text-muted-foreground" }
+                                )
+                                "Inactive sources"
+                                badge(variant: BadgeVariant::Secondary, (inactive_count))
+                                <span
+                                    class="ml-auto text-muted-foreground transition-transform"
+                                    :style=$(if show_inactive.get() {
+                                        "transform: rotate(180deg)"
+                                    } else {
+                                        ""
+                                    })
+                                >
+                                    icon(
+                                        data: iconify_icon!("lucide:chevron-down"),
+                                        attrs: attributes! { class="size-4" }
+                                    )
+                                </span>
+                            </button>
+                            <div
+                                id="inactive-sources"
+                                class="px-3 pb-3"
+                                :hidden=$(!show_inactive.get())
+                            >
+                                <div class="grid items-start gap-3 md:grid-cols-2">
+                                    #[key(total.source.source.key.clone())]
+                                    for total in &inactive {
+                                        source_card(total: total, ui: &ui)
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
         </section>
     </div>
 
@@ -936,6 +891,325 @@ pub async fn expenses_section(
     )
 }
   .boxed())
+}
+
+/// How many years back the month picker goes.
+const PICKER_YEARS: i32 = 10;
+const MONTH_NAMES: [(&str, &str); 12] = [
+  ("Jan", "January"),
+  ("Feb", "February"),
+  ("Mar", "March"),
+  ("Apr", "April"),
+  ("May", "May"),
+  ("Jun", "June"),
+  ("Jul", "July"),
+  ("Aug", "August"),
+  ("Sep", "September"),
+  ("Oct", "October"),
+  ("Nov", "November"),
+  ("Dec", "December"),
+];
+
+/// A runtime-navigation link to another month or filter of the expenses
+/// page. Clicking it marks `#expenses-month` as loading, which swaps the
+/// month's content for [`month_skeleton`] and shows the destination's
+/// `data-month-label` (if any) in place of the month label. The server's
+/// HTML has neither, so committing the new page clears both. Server
+/// renders never show the skeleton.
+#[component]
+async fn month_link(
+  cx: &Cx,
+  #[default] attrs: Attributes,
+  #[default] child: Child<'_>,
+) -> Result<impl View> {
+  Ok(view! {
+    <a
+        data-topcoat-link=(prefetch_mode_attr(cx))
+        @click=$(|_e: Event| {
+            let _js = raw!(
+                "(() => { const ev = ${_e}.inner; if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return; const a = ev.target.closest('a'); const s = document.getElementById('expenses-month'); if (!a || !s || a.getAttribute('aria-disabled') === 'true') return; s.setAttribute('data-loading', ''); const l = a.getAttribute('data-month-label'); const p = document.getElementById('month-label-pending'); if (l && p) { p.textContent = l; s.setAttribute('data-pending-label', ''); } document.querySelectorAll('[popover]:popover-open').forEach((x) => x.hidePopover()); const clear = () => { s.removeAttribute('data-loading'); s.removeAttribute('data-pending-label'); if (p) p.textContent = ''; }; addEventListener('popstate', clear, { once: true }); })()",
+                (),
+            );
+        })
+        (attrs)
+    >
+        (child)
+    </a>
+})
+}
+
+/// The `data-topcoat-link` value (prefetch mode) a [`link`] would use here.
+fn prefetch_mode_attr(cx: &Cx) -> &'static str {
+  match prefetch_mode(cx) {
+    PrefetchMode::Never => "never",
+    PrefetchMode::Intent => "intent",
+    PrefetchMode::Viewport => "viewport",
+  }
+}
+
+/// Placeholder for the month total and source cards while another month
+/// (or filter) loads. Hidden unless `#expenses-month` has `data-loading`.
+#[component]
+async fn month_skeleton(cx: &Cx) -> Result<impl View> {
+  Ok(view! {
+    <div class="hidden space-y-4 group-data-[loading]/month:block" aria-hidden="true">
+        <div
+            class="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 sm:px-5"
+        >
+            skeleton(attrs: attributes! { class="size-9 shrink-0 rounded-xl" })
+            <div class="flex-1 space-y-2">
+                skeleton(attrs: attributes! { class="h-3 w-20" })
+                skeleton(attrs: attributes! { class="h-6 w-36 sm:h-7" })
+            </div>
+        </div>
+        <div class="grid items-start gap-3 md:grid-cols-2">
+            for _ in 0..4 {
+                <div
+                    class="flex items-center gap-3 rounded-xl border bg-card px-6 py-10 shadow-sm"
+                >
+                    skeleton(attrs: attributes! { class="size-10 shrink-0 rounded-xl" })
+                    <div class="min-w-0 flex-1 space-y-2">
+                        skeleton(attrs: attributes! { class="h-4 w-32" })
+                        skeleton(attrs: attributes! { class="h-3 w-48 max-w-full" })
+                    </div>
+                    skeleton(attrs: attributes! { class="h-5 w-20 shrink-0" })
+                </div>
+            }
+        </div>
+    </div>
+})
+}
+
+/// One month in the picker grid.
+#[derive(Clone)]
+struct PickerCell {
+  short: &'static str,
+  long: &'static str,
+  /// `-MM` plus the filter param, appended to `?month=YYYY`.
+  suffix: String,
+  /// The month is in the future (disabled) once the picked year exceeds this.
+  last_open_year: i32,
+  /// The picked year in which this cell is the month being viewed (else 0).
+  viewed_year: i32,
+  /// This month is the current month in the current year: its canonical
+  /// URL has no `month` param, so it gets a second link for that year.
+  is_now: bool,
+}
+
+/// Previous / next month arrows around the month label, which opens a
+/// month-and-year picker.
+#[component]
+async fn month_switcher(cx: &Cx, month: Month, filter: Filter) -> Result<impl View> {
+  let current = Month::current();
+  let picker = element_id(cx);
+  // The year shown in the picker; reset to the viewed year on every open.
+  let pick_year = signal(cx, move || month.year);
+  let view_year = month.year;
+  let (cur_year, min_year) = (current.year, current.year - PICKER_YEARS);
+  let (prev, next) = (month.shift(-1), month.shift(1));
+  let filter_param = if filter == Filter::default() {
+    String::new()
+  } else {
+    format!("&filter={}", filter.slug())
+  };
+  let now_href = expenses_url(current, filter);
+  let cells: Vec<PickerCell> = (1..=12u32)
+    .map(|m| {
+      let (short, long) = MONTH_NAMES[m as usize - 1];
+      PickerCell {
+        short,
+        long,
+        suffix: format!("-{m:02}{filter_param}"),
+        last_open_year: if m > current.month {
+          cur_year - 1
+        } else {
+          cur_year
+        },
+        viewed_year: if m == month.month { month.year } else { 0 },
+        is_now: m == current.month,
+      }
+    })
+    .collect();
+  let cell_class = "grid h-9 place-items-center rounded-md text-sm transition-colors";
+
+  Ok(view! {
+    <div class="flex items-center gap-1">
+        month_link(
+            attrs: attributes! {
+                href=(expenses_url(prev, filter))
+                data-month-label=(prev.label())
+                aria-label="Previous month"
+                class=(button_variants(ButtonVariant::Ghost, ButtonSize::Icon))
+            },
+            icon(
+                data: iconify_icon!("lucide:chevron-left"),
+                attrs: attributes! { class="size-4" }
+            )
+        )
+        popover(
+            popover_trigger(
+                target: &picker,
+                attrs: attributes! {
+                    aria-label="Choose month"
+                    class=(class!(
+                        button_variants(ButtonVariant::Ghost, ButtonSize::Md),
+                        "px-2 font-medium tabular-nums",
+                    ))
+                    @click=$(|_e: Event| pick_year.set(view_year))
+                },
+                icon(
+                    data: iconify_icon!("lucide:calendar"),
+                    attrs: attributes! { class="size-4 text-muted-foreground" }
+                )
+                <span
+                    aria-live="polite"
+                    class="min-w-32 text-center text-sm sm:text-base"
+                >
+                    <span class="group-data-[pending-label]/month:hidden">
+                        (month.label())
+                    </span>
+                    <span
+                        id="month-label-pending"
+                        class="hidden group-data-[pending-label]/month:inline"
+                    ></span>
+                </span>
+            )
+            popover_content(
+                id: &picker,
+                attrs: attributes! { aria-label="Choose month" },
+                <div class="mb-3 flex items-center justify-between">
+                    <button
+                        type="button"
+                        aria-label="Previous year"
+                        class=(button_variants(ButtonVariant::Ghost, ButtonSize::Icon))
+                        :disabled=$(pick_year.get() <= min_year)
+                        @click=$(|_e: Event| pick_year.set(pick_year.get() - 1i32))
+                    >
+                        icon(
+                            data: iconify_icon!("lucide:chevron-left"),
+                            attrs: attributes! { class="size-4" }
+                        )
+                    </button>
+                    <span class="text-sm font-semibold tabular-nums">
+                        $(pick_year.get())
+                    </span>
+                    <button
+                        type="button"
+                        aria-label="Next year"
+                        class=(button_variants(ButtonVariant::Ghost, ButtonSize::Icon))
+                        :disabled=$(pick_year.get() >= cur_year)
+                        @click=$(|_e: Event| pick_year.set(pick_year.get() + 1i32))
+                    >
+                        icon(
+                            data: iconify_icon!("lucide:chevron-right"),
+                            attrs: attributes! { class="size-4" }
+                        )
+                    </button>
+                </div>
+                <div class="grid grid-cols-3 gap-1.5">
+                    for cell in &cells {
+                        let PickerCell {
+                            short,
+                            long,
+                            suffix,
+                            last_open_year,
+                            viewed_year,
+                            is_now,
+                        } = cell.clone();
+                        let now_href = now_href.clone();
+                        month_link(
+                            attrs: attributes! {
+                                :hidden=$(if is_now {
+                                    pick_year.get() == cur_year
+                                } else {
+                                    false
+                                })
+                                :href=$((
+                                    "/expenses?month=",
+                                    pick_year.get(),
+                                    suffix.clone(),
+                                ))
+                                :data-month-label=$((long, " ", pick_year.get()))
+                                :aria-disabled=$(if pick_year.get() > last_open_year {
+                                    "true"
+                                } else {
+                                    "false"
+                                })
+                                :tabindex=$(if pick_year.get() > last_open_year {
+                                    "-1"
+                                } else {
+                                    "0"
+                                })
+                                :class=$(if pick_year.get() > last_open_year {
+                                    (
+                                        cell_class,
+                                        " pointer-events-none text-muted-foreground opacity-50",
+                                    )
+                                } else if pick_year.get() == viewed_year {
+                                    (
+                                        cell_class,
+                                        " bg-primary font-semibold text-primary-foreground",
+                                    )
+                                } else {
+                                    (
+                                        cell_class,
+                                        " hover:bg-accent hover:text-accent-foreground",
+                                    )
+                                })
+                            },
+                            (short)
+                        )
+                        if is_now {
+                            month_link(
+                                attrs: attributes! {
+                                    :hidden=$(pick_year.get() != cur_year)
+                                    href=(now_href)
+                                    :data-month-label=$((long, " ", pick_year.get()))
+                                    :class=$(if pick_year.get() == viewed_year {
+                                        (
+                                            cell_class,
+                                            " bg-primary font-semibold text-primary-foreground",
+                                        )
+                                    } else {
+                                        (
+                                            cell_class,
+                                            " hover:bg-accent hover:text-accent-foreground",
+                                        )
+                                    })
+                                },
+                                (short)
+                            )
+                        }
+                    }
+                </div>
+            )
+        )
+        if month < current {
+            month_link(
+                attrs: attributes! {
+                    href=(expenses_url(next, filter))
+                    data-month-label=(next.label())
+                    aria-label="Next month"
+                    class=(button_variants(ButtonVariant::Ghost, ButtonSize::Icon))
+                },
+                icon(
+                    data: iconify_icon!("lucide:chevron-right"),
+                    attrs: attributes! { class="size-4" }
+                )
+            )
+        } else {
+            button(
+                variant: ButtonVariant::Ghost,
+                size: ButtonSize::Icon,
+                attrs: attributes! { type="button" aria-label="Next month" disabled="" },
+                icon(
+                    data: iconify_icon!("lucide:chevron-right"),
+                    attrs: attributes! { class="size-4" }
+                )
+            )
+        }
+    </div>
+})
 }
 
 /// "No bills for <month> yet" prompt (full empty state, or a compact strip).
