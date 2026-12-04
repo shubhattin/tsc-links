@@ -949,7 +949,7 @@ pub async fn links_section(cx: &Cx, toast: &Signal<Toast>) -> Result<impl View> 
                         $(d_slug.get())
                     </span>
                     " will stop working immediately and the slug becomes free to reuse. This can't be \
-                           undone — disable the link instead if you might need it again."
+                             undone — disable the link instead if you might need it again."
                 )
             )
             dialog_footer(

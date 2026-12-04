@@ -230,12 +230,18 @@ pub struct SignInForm {
   return_to: Option<String>,
 }
 
+/// Body of Better Auth's `POST /api/auth/sign-in/social`. Field names are
+/// explicit: Better Auth expects `callbackURL` (not serde's camelCase
+/// `callbackUrl`) and silently falls back to its own base URL otherwise,
+/// which landed users on the auth server after signing in.
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 struct SocialSignInBody<'a> {
   provider: &'a str,
+  #[serde(rename = "callbackURL")]
   callback_url: &'a str,
+  #[serde(rename = "errorCallbackURL")]
   error_callback_url: &'a str,
+  #[serde(rename = "disableRedirect")]
   disable_redirect: bool,
 }
 
@@ -363,6 +369,23 @@ mod tests {
     assert!(!has_admin_role(Some("user")));
     assert!(!has_admin_role(Some("administrator")));
     assert!(!has_admin_role(None));
+  }
+
+  #[test]
+  fn social_sign_in_uses_better_auth_field_names() {
+    let body = serde_json::to_value(SocialSignInBody {
+      provider: "google",
+      callback_url: "https://links.example.org/expenses",
+      error_callback_url: "https://links.example.org/expenses?sign_in_error=1",
+      disable_redirect: true,
+    })
+    .unwrap();
+    assert_eq!(body["callbackURL"], "https://links.example.org/expenses");
+    assert_eq!(
+      body["errorCallbackURL"],
+      "https://links.example.org/expenses?sign_in_error=1"
+    );
+    assert_eq!(body["disableRedirect"], true);
   }
 
   #[test]

@@ -60,7 +60,7 @@ pub async fn toaster(cx: &Cx, toast: &Signal<Toast>) -> Result<impl View> {
         >
             <div
                 class="pointer-events-auto flex w-[min(24rem,calc(100vw-2rem))] items-start gap-3 \
-                          rounded-xl border bg-popover px-4 py-3 text-popover-foreground shadow-lg"
+                            rounded-xl border bg-popover px-4 py-3 text-popover-foreground shadow-lg"
             >
                 <span
                     class="mt-0.5 text-emerald-600 dark:text-emerald-400"

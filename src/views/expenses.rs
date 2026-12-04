@@ -47,7 +47,7 @@ use crate::components::toast::Toast;
 use crate::features::auth::require_admin;
 use crate::features::expenses::{
   self, BilledCurrency, ExpenseForm, InvoiceChange, InvoiceUpload, Month, SourceInfo,
-  SourceMonthTotal, format_billed, format_billed_totals, format_inr,
+  SourceMonthTotal, format_billed, format_inr,
 };
 use crate::features::flash;
 use crate::state::AppState;
@@ -649,13 +649,7 @@ pub async fn expenses_section(
   };
   let shown_sources = main.len() + inactive.len();
   let month_total_inr: i64 = main.iter().chain(&inactive).map(|t| t.total_inr).sum();
-  let month_total_billed = expenses::sum_billed(
-    main
-      .iter()
-      .chain(&inactive)
-      .flat_map(|t| t.total_billed.iter().copied()),
-  );
-  let has_total = month_total_inr > 0 || month_total_billed.iter().any(|(_, c)| *c > 0);
+  let has_total = month_total_inr > 0;
   let current = Month::current();
   let return_to = expenses_url(month, filter);
   let source_count = sources.len();
@@ -831,11 +825,6 @@ pub async fn expenses_section(
                             (format_inr(month_total_inr))
                         </p>
                     </div>
-                    if !month_total_billed.is_empty() {
-                        <p class="shrink-0 text-sm text-muted-foreground tabular-nums">
-                            (format_billed_totals(&month_total_billed))
-                        </p>
-                    }
                 </div>
             }
 
@@ -1106,11 +1095,6 @@ async fn source_card(cx: &Cx, total: &SourceMonthTotal, ui: &ExpenseUi) -> Resul
                         <p class="text-sm font-bold tabular-nums sm:text-lg">
                             (format_inr(total.total_inr))
                         </p>
-                        if !total.total_billed.is_empty() {
-                            <p class="text-xs text-muted-foreground tabular-nums">
-                                (format_billed_totals(&total.total_billed))
-                            </p>
-                        }
                     </div>
                     button(
                         variant: ButtonVariant::Ghost,

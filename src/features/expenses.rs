@@ -229,15 +229,6 @@ pub fn format_billed(cents: i64, currency: BilledCurrency) -> String {
   format!("{sign}{}{}", currency.symbol(), group_western(cents))
 }
 
-/// Per-currency billed totals → `$20.00 · €5.00`.
-pub fn format_billed_totals(totals: &[(BilledCurrency, i64)]) -> String {
-  totals
-    .iter()
-    .map(|(currency, cents)| format_billed(*cents, *currency))
-    .collect::<Vec<_>>()
-    .join(" · ")
-}
-
 /// `"1750"` / `"1,750.50"` / `"₹ 1,750"` → minor units; `None` when unparseable.
 pub fn parse_amount(input: &str) -> Option<i64> {
   let cleaned: String = input
@@ -797,20 +788,6 @@ pub async fn remove_invoice(state: &AppState, id: i64) -> Result<Expense, String
 // Aggregation for the month view
 // ---------------------------------------------------------------------------
 
-/// Sum billed amounts per currency (in `BilledCurrency::ALL` order, non-empty only).
-pub fn sum_billed(
-  items: impl IntoIterator<Item = (BilledCurrency, i64)>,
-) -> Vec<(BilledCurrency, i64)> {
-  let mut sums: HashMap<BilledCurrency, i64> = HashMap::new();
-  for (currency, cents) in items {
-    *sums.entry(currency).or_default() += cents;
-  }
-  BilledCurrency::ALL
-    .into_iter()
-    .filter_map(|c| sums.get(&c).map(|cents| (c, *cents)))
-    .collect()
-}
-
 /// One source's card for a month.
 #[derive(Clone, Debug)]
 pub struct SourceMonthTotal {
@@ -818,8 +795,6 @@ pub struct SourceMonthTotal {
   pub entries: Vec<Expense>,
   /// Sum of final INR charges, in paise.
   pub total_inr: i64,
-  /// Sums of billed amounts per currency (entries that have one).
-  pub total_billed: Vec<(BilledCurrency, i64)>,
   /// Distinct non-empty labels across entries.
   pub labels: Vec<String>,
 }
@@ -843,10 +818,6 @@ pub fn totals_by_source(sources: &[SourceInfo], entries: &[Expense]) -> Vec<Sour
         .remove(source.source.key.as_str())
         .unwrap_or_default();
       let total_inr = list.iter().map(|e| e.inr_paise).sum();
-      let total_billed = sum_billed(list.iter().filter_map(|e| {
-        e.billed_cents
-          .map(|c| (BilledCurrency::from_code(&e.billed_currency), c))
-      }));
       let mut labels: Vec<String> = Vec::new();
       for label in list.iter().filter_map(|e| e.label.clone()) {
         if !labels.contains(&label) {
@@ -857,7 +828,6 @@ pub fn totals_by_source(sources: &[SourceInfo], entries: &[Expense]) -> Vec<Sour
         source: source.clone(),
         entries: list,
         total_inr,
-        total_billed,
         labels,
       }
     })
@@ -920,14 +890,6 @@ mod tests {
     assert_eq!(amount_input_value(175_000), "1750");
     assert_eq!(amount_input_value(175_050), "1750.5");
     assert_eq!(amount_input_value(175_005), "1750.05");
-    assert_eq!(
-      format_billed_totals(&sum_billed([
-        (BilledCurrency::Eur, 100),
-        (BilledCurrency::Usd, 2000),
-        (BilledCurrency::Eur, 46),
-      ])),
-      "$20.00 · €1.46"
-    );
   }
 
   #[test]
