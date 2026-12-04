@@ -13,9 +13,10 @@ fn main() -> ExitCode {
     eprintln!("usage: asset-bundle <binary> <out-dir> [cache-dir]");
     return ExitCode::from(2);
   };
-  let cache_dir = args
-    .next()
-    .map_or_else(|| PathBuf::from("target/topcoat/cache/assets"), PathBuf::from);
+  let cache_dir = args.next().map_or_else(
+    || PathBuf::from("target/topcoat/cache/assets"),
+    PathBuf::from,
+  );
 
   let bytes = match std::fs::read(&binary) {
     Ok(bytes) => bytes,

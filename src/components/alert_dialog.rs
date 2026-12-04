@@ -1,8 +1,8 @@
 use topcoat::{
-    Result,
-    context::Cx,
-    runtime::Expr,
-    view::{Attributes, Child, View, attributes, component, view},
+  Result,
+  context::Cx,
+  runtime::Expr,
+  view::{Attributes, Child, View, attributes, component, view},
 };
 
 use super::dialog::dialog;
@@ -38,18 +38,18 @@ use super::dialog::dialog;
 /// ```
 #[component]
 pub async fn alert_dialog(
-    cx: &Cx,
-    /// Whether the alert dialog shows.
-    #[into]
-    open: Expr<bool>,
-    /// Extra attributes for the `<dialog>` element.
-    #[default]
-    attrs: Attributes,
-    /// The alert dialog's content.
-    #[default]
-    child: Child<'_>,
+  cx: &Cx,
+  /// Whether the alert dialog shows.
+  #[into]
+  open: Expr<bool>,
+  /// Extra attributes for the `<dialog>` element.
+  #[default]
+  attrs: Attributes,
+  /// The alert dialog's content.
+  #[default]
+  child: Child<'_>,
 ) -> Result<impl View> {
-    Ok(view! {
-        dialog(open: open, attrs: attributes! { role="alertdialog" (attrs) }, (child))
-    })
+  Ok(view! {
+    dialog(open: open, attrs: attributes! { role="alertdialog" (attrs) }, (child))
+})
 }

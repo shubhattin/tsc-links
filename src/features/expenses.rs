@@ -190,7 +190,7 @@ fn group_western(minor: i64) -> String {
   let units = (minor.abs() / 100).to_string();
   let mut grouped = String::new();
   for (i, ch) in units.chars().enumerate() {
-    if i > 0 && (units.len() - i) % 3 == 0 {
+    if i > 0 && (units.len() - i).is_multiple_of(3) {
       grouped.push(',');
     }
     grouped.push(ch);
@@ -207,7 +207,7 @@ fn group_indian(minor: i64) -> String {
     let (head, last3) = units.split_at(units.len() - 3);
     let mut out = String::new();
     for (i, ch) in head.chars().enumerate() {
-      if i > 0 && (head.len() - i) % 2 == 0 {
+      if i > 0 && (head.len() - i).is_multiple_of(2) {
         out.push(',');
       }
       out.push(ch);
@@ -435,7 +435,9 @@ pub async fn update_source(
       .await
     {
       Ok(_) => current_key = new_key,
-      Err(e) if is_unique_violation(&e) => return Err(format!("Source '{new_key}' already exists")),
+      Err(e) if is_unique_violation(&e) => {
+        return Err(format!("Source '{new_key}' already exists"));
+      }
       Err(e) if is_fk_violation(&e) => return Err(KEY_LOCKED.to_owned()),
       Err(e) => return Err(db_error(&e)),
     }
@@ -455,7 +457,11 @@ pub async fn update_source(
 }
 
 /// Flip a source's active flag. Returns the updated row.
-pub async fn set_source_active(state: &AppState, key: &str, active: bool) -> Result<Source, String> {
+pub async fn set_source_active(
+  state: &AppState,
+  key: &str,
+  active: bool,
+) -> Result<Source, String> {
   let row = expense_source::Entity::find_by_id(key.trim())
     .one(&state.db)
     .await
@@ -598,7 +604,10 @@ fn prepare_invoice(upload: InvoiceUpload) -> Result<(String, Vec<u8>, String), S
 
 async fn require_source(state: &AppState, key: &str) -> Result<String, String> {
   let key = normalize_source_key(key).map_err(|_| "Pick a source".to_owned())?;
-  match expense_source::Entity::find_by_id(&key).one(&state.db).await {
+  match expense_source::Entity::find_by_id(&key)
+    .one(&state.db)
+    .await
+  {
     Ok(Some(source)) => Ok(source.key),
     Ok(None) => Err(format!("Unknown expense source '{key}'")),
     Err(e) => Err(db_error(&e)),
@@ -789,7 +798,9 @@ pub async fn remove_invoice(state: &AppState, id: i64) -> Result<Expense, String
 // ---------------------------------------------------------------------------
 
 /// Sum billed amounts per currency (in `BilledCurrency::ALL` order, non-empty only).
-pub fn sum_billed(items: impl IntoIterator<Item = (BilledCurrency, i64)>) -> Vec<(BilledCurrency, i64)> {
+pub fn sum_billed(
+  items: impl IntoIterator<Item = (BilledCurrency, i64)>,
+) -> Vec<(BilledCurrency, i64)> {
   let mut sums: HashMap<BilledCurrency, i64> = HashMap::new();
   for (currency, cents) in items {
     *sums.entry(currency).or_default() += cents;
@@ -828,7 +839,9 @@ pub fn totals_by_source(sources: &[SourceInfo], entries: &[Expense]) -> Vec<Sour
   ordered
     .into_iter()
     .map(|source| {
-      let list = by_key.remove(source.source.key.as_str()).unwrap_or_default();
+      let list = by_key
+        .remove(source.source.key.as_str())
+        .unwrap_or_default();
       let total_inr = list.iter().map(|e| e.inr_paise).sum();
       let total_billed = sum_billed(list.iter().filter_map(|e| {
         e.billed_cents
@@ -893,7 +906,10 @@ mod tests {
     assert_eq!(format_inr(55_200), "₹552.00");
     assert_eq!(format_inr(0), "₹0.00");
     assert_eq!(format_billed(546, BilledCurrency::Eur), "€5.46");
-    assert_eq!(format_billed(123_456_789, BilledCurrency::Usd), "$1,234,567.89");
+    assert_eq!(
+      format_billed(123_456_789, BilledCurrency::Usd),
+      "$1,234,567.89"
+    );
     assert_eq!(parse_amount("1750"), Some(175_000));
     assert_eq!(parse_amount("1,750.5"), Some(175_050));
     assert_eq!(parse_amount("₹ 1,750.05"), Some(175_005));

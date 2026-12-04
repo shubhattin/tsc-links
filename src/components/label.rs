@@ -1,17 +1,17 @@
 use topcoat::{
-    Result,
-    context::Cx,
-    view::{Attributes, Child, StaticClass, View, class, component, view},
+  Result,
+  context::Cx,
+  view::{Attributes, Child, StaticClass, View, class, component, view},
 };
 
 /// Classes that align label content and reflect the disabled state of a nearby or
 /// nested control.
 const LABEL: StaticClass = class!(
-    "flex items-center gap-2 text-sm leading-none font-medium select-none",
-    "peer-disabled:pointer-events-none peer-disabled:opacity-50",
-    "peer-has-[:disabled]:pointer-events-none peer-has-[:disabled]:opacity-50",
-    "has-[+:disabled]:pointer-events-none has-[+:disabled]:opacity-50",
-    "has-[:disabled]:pointer-events-none has-[:disabled]:opacity-50",
+  "flex items-center gap-2 text-sm leading-none font-medium select-none",
+  "peer-disabled:pointer-events-none peer-disabled:opacity-50",
+  "peer-has-[:disabled]:pointer-events-none peer-has-[:disabled]:opacity-50",
+  "has-[+:disabled]:pointer-events-none has-[+:disabled]:opacity-50",
+  "has-[:disabled]:pointer-events-none has-[:disabled]:opacity-50",
 );
 
 /// A label for a form control.
@@ -31,11 +31,11 @@ const LABEL: StaticClass = class!(
 /// ```
 #[component]
 pub async fn label(
-    cx: &Cx,
-    #[default] mut attrs: Attributes,
-    #[default] child: Child<'_>,
+  cx: &Cx,
+  #[default] mut attrs: Attributes,
+  #[default] child: Child<'_>,
 ) -> Result<impl View> {
-    Ok(view! {
-        <label class=(class!(LABEL, attrs.remove("class"))) (attrs)>(child)</label>
-    })
+  Ok(view! {
+    <label class=(class!(LABEL, attrs.remove("class"))) (attrs)>(child)</label>
+})
 }

@@ -116,7 +116,10 @@ pub async fn current_user(cx: &Cx) -> Result<Option<User>> {
   // Session refreshes (Better Auth's `updateAge`) come back as Set-Cookie;
   // hand them to `relay_session_cookies` so the browser's cookie is extended.
   if let Some(relay) = try_context::<SessionCookies>(cx) {
-    let mut pending = relay.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut pending = relay
+      .0
+      .lock()
+      .unwrap_or_else(std::sync::PoisonError::into_inner);
     pending.extend(relay_cookies(res.headers()).into_iter().map(|(_, v)| v));
   }
   let body = res
@@ -143,10 +146,15 @@ pub fn relay_session_cookies<'a>(
     let mut response = next.run(&cx, body).await?;
     if let Some(relay) = try_context::<SessionCookies>(&cx) {
       let pending = std::mem::take(
-        &mut *relay.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner),
+        &mut *relay
+          .0
+          .lock()
+          .unwrap_or_else(std::sync::PoisonError::into_inner),
       );
       for value in pending {
-        response.headers_mut().append(http::header::SET_COOKIE, value);
+        response
+          .headers_mut()
+          .append(http::header::SET_COOKIE, value);
       }
     }
     Ok(response)
@@ -321,7 +329,10 @@ pub async fn sign_out(cx: &Cx) -> Result<Response> {
   let state = state(cx);
   let res = state
     .http
-    .post(format!("{}/api/auth/sign-out", state.config.better_auth_url))
+    .post(format!(
+      "{}/api/auth/sign-out",
+      state.config.better_auth_url
+    ))
     .header(COOKIE, cookie)
     .header(ORIGIN, &origin)
     .json(&serde_json::json!({}))
@@ -356,7 +367,10 @@ mod tests {
 
   #[test]
   fn return_paths_stay_on_site() {
-    assert_eq!(safe_return_path(Some("/expenses?month=2026-10")), "/expenses?month=2026-10");
+    assert_eq!(
+      safe_return_path(Some("/expenses?month=2026-10")),
+      "/expenses?month=2026-10"
+    );
     assert_eq!(safe_return_path(Some("//evil.com")), "/");
     assert_eq!(safe_return_path(Some("https://evil.com")), "/");
     assert_eq!(safe_return_path(Some("/\\evil.com")), "/");

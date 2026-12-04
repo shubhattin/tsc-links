@@ -15,7 +15,7 @@ use topcoat::{
   context::{Cx, context},
   icon::{icon, iconify::iconify_icon},
   router::{
-    BodyLimit, Body,
+    Body, BodyLimit,
     content::multipart::Multipart,
     error::{RouterErrorExt, internal_server_error},
     href, path_param,
@@ -190,7 +190,11 @@ type Outcome = std::result::Result<String, String>;
 async fn delete_expense(cx: &Cx, id: i64) -> Result<Outcome> {
   require_admin(cx).await?;
   let state = context::<AppState>(cx);
-  Ok(expenses::delete_expense(state, id).await.map(|()| String::new()))
+  Ok(
+    expenses::delete_expense(state, id)
+      .await
+      .map(|()| String::new()),
+  )
 }
 
 #[procedure]
@@ -340,7 +344,12 @@ pub async fn update_expense_form(cx: &Cx, multipart: Multipart) -> Result<Respon
   let posted = read_expense_form(multipart).await?;
   let state = context::<AppState>(cx);
   let Ok(id) = posted.id.trim().parse::<i64>() else {
-    flash::set(cx, "error", "Could not update expense", "Missing expense id");
+    flash::set(
+      cx,
+      "error",
+      "Could not update expense",
+      "Missing expense id",
+    );
     return back_to(&posted.return_to);
   };
   let invoice = match (posted.file, posted.remove_file) {
@@ -454,52 +463,80 @@ pub enum TileSize {
 
 /// Brand glyph on a softly tinted tile; rupee tile for `misc`; receipt otherwise.
 #[component]
-pub async fn source_icon(cx: &Cx, source_key: &str, #[default] size: TileSize) -> Result<impl View> {
+pub async fn source_icon(
+  cx: &Cx,
+  source_key: &str,
+  #[default] size: TileSize,
+) -> Result<impl View> {
   let (tile, glyph) = match size {
     TileSize::Sm => (class!("size-7 rounded-lg"), class!("size-4")),
     TileSize::Md => (class!("size-10 rounded-xl"), class!("size-5")),
   };
   let base = class!("grid shrink-0 place-items-center overflow-hidden border");
   Ok(view! {
-      match brand(source_key) {
-          Some((Some(color), path)) => {
-              <span
-                  aria-hidden="true"
-                  class=(class!(base, tile))
-                  style=(format!("color: {color}; border-color: {color}33; background-color: {color}1a;"))
-              >
-                  <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" class=(glyph) fill="currentColor">
-                      <path d=(path)></path>
-                  </svg>
-              </span>
-          }
-          Some((None, path)) => {
-              <span aria-hidden="true" class=(class!(base, tile, "border-border bg-muted"))>
-                  <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" class=(glyph) fill="currentColor">
-                      <path d=(path)></path>
-                  </svg>
-              </span>
-          }
-          None => {
-              if source_key == "misc" {
-                  <span
-                      aria-hidden="true"
-                      class=(class!(
-                          base,
-                          tile,
-                          "border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                      ))
-                  >
-                      icon(data: iconify_icon!("lucide:indian-rupee"), attrs: attributes! { class=(glyph) })
-                  </span>
-              } else {
-                  <span aria-hidden="true" class=(class!(base, tile, "border-border bg-muted text-muted-foreground"))>
-                      icon(data: iconify_icon!("lucide:receipt"), attrs: attributes! { class=(glyph) })
-                  </span>
-              }
-          }
-      }
-  })
+    match brand(source_key) {
+        Some((Some(color), path)) => {
+            <span
+                aria-hidden="true"
+                class=(class!(base, tile))
+                style=(format!(
+                    "color: {color}; border-color: {color}33; background-color: {color}1a;",
+                ))
+            >
+                <svg
+                    viewBox="0 0 24 24"
+                    xmlns="http://www.w3.org/2000/svg"
+                    class=(glyph)
+                    fill="currentColor"
+                >
+                    <path d=(path)></path>
+                </svg>
+            </span>
+        }
+        Some((None, path)) => {
+            <span
+                aria-hidden="true"
+                class=(class!(base, tile, "border-border bg-muted"))
+            >
+                <svg
+                    viewBox="0 0 24 24"
+                    xmlns="http://www.w3.org/2000/svg"
+                    class=(glyph)
+                    fill="currentColor"
+                >
+                    <path d=(path)></path>
+                </svg>
+            </span>
+        }
+        None => {
+            if source_key == "misc" {
+                <span
+                    aria-hidden="true"
+                    class=(class!(
+                        base,
+                        tile,
+                        "border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+                    ))
+                >
+                    icon(
+                        data: iconify_icon!("lucide:indian-rupee"),
+                        attrs: attributes! { class=(glyph) }
+                    )
+                </span>
+            } else {
+                <span
+                    aria-hidden="true"
+                    class=(class!(base, tile, "border-border bg-muted text-muted-foreground"))
+                >
+                    icon(
+                        data: iconify_icon!("lucide:receipt"),
+                        attrs: attributes! { class=(glyph) }
+                    )
+                </span>
+            }
+        }
+    }
+})
 }
 
 // ---------------------------------------------------------------------------
@@ -551,25 +588,32 @@ pub async fn expenses_section(
       eprintln!("expenses load failed: {e}");
       let message = e.to_string();
       return Ok(view! {
-          <div class="rounded-2xl border">
-              empty(
-                  icon_data: iconify_icon!("lucide:triangle-alert"),
-                  title: "Couldn't load expenses",
-                  description: Some(message.as_str()),
-                  button(
-                      variant: ButtonVariant::Outline,
-                      attrs: attributes! { type="button" @click=$(|_e: Event| version.increment()) },
-                      "Try again"
-                  )
-              )
-          </div>
-      }
+        <div class="rounded-2xl border">
+            empty(
+                icon_data: iconify_icon!("lucide:triangle-alert"),
+                title: "Couldn't load expenses",
+                description: Some(message.as_str()),
+                button(
+                    variant: ButtonVariant::Outline,
+                    attrs: attributes! { type="button" @click=$(|_e: Event| version.increment()) },
+                    "Try again"
+                )
+            )
+        </div>
+    }
       .boxed());
     }
   };
 
-  let billed_entries: Vec<_> = entries.iter().filter(|e| e.inr_paise != 0).cloned().collect();
-  let billed_keys: HashSet<String> = billed_entries.iter().map(|e| e.source_key.clone()).collect();
+  let billed_entries: Vec<_> = entries
+    .iter()
+    .filter(|e| e.inr_paise != 0)
+    .cloned()
+    .collect();
+  let billed_keys: HashSet<String> = billed_entries
+    .iter()
+    .map(|e| e.source_key.clone())
+    .collect();
   let month_has_bills = !billed_entries.is_empty();
 
   let (main, inactive): (Vec<SourceMonthTotal>, Vec<SourceMonthTotal>) = match filter {
@@ -618,242 +662,355 @@ pub async fn expenses_section(
   let inactive_count = inactive.len();
   let all_billed = format!(
     "All {source_count} {} a bill for {}.",
-    if source_count == 1 { "source has" } else { "sources have" },
+    if source_count == 1 {
+      "source has"
+    } else {
+      "sources have"
+    },
     month.label(),
   );
 
   Ok(view! {
-      <div class="space-y-6">
-          <section class="rise space-y-4">
-              <div class="flex flex-wrap items-center justify-between gap-3">
-                  <h2 class="flex items-center gap-2 text-lg font-semibold tracking-tight">
-                      "Expenses"
-                      badge(variant: BadgeVariant::Secondary, (shown_sources))
-                  </h2>
-                  <div class="flex flex-wrap items-center gap-2">
-                      button(
-                          variant: ButtonVariant::Outline,
-                          attrs: attributes! { type="button" @click=$(|_e: Event| manage_open.set(true)) },
-                          icon(data: iconify_icon!("lucide:layers"), attrs: attributes! { class="size-4" })
-                          "Manage sources"
-                      )
-                      button(
-                          variant: ButtonVariant::Outline,
-                          attrs: attributes! {
-                              type="button"
-                              @click=$(|_e: Event| {
-                                  create.set(CreateDraft {
-                                      seq: create.get().seq + 1,
-                                      source_key: "".to_owned(),
-                                      date: default_date.clone(),
-                                  });
-                                  create_open.set(true);
-                              })
-                          },
-                          icon(data: iconify_icon!("lucide:plus"), attrs: attributes! { class="size-4" })
-                          "Add expense"
-                      )
-                  </div>
-              </div>
+    <div class="space-y-6">
+        <section class="rise space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <h2
+                    class="flex items-center gap-2 text-lg font-semibold tracking-tight"
+                >
+                    "Expenses"
+                    badge(variant: BadgeVariant::Secondary, (shown_sources))
+                </h2>
+                <div class="flex flex-wrap items-center gap-2">
+                    button(
+                        variant: ButtonVariant::Outline,
+                        attrs: attributes! {
+                            type="button"
+                            @click=$(|_e: Event| manage_open.set(true))
+                        },
+                        icon(
+                            data: iconify_icon!("lucide:layers"),
+                            attrs: attributes! { class="size-4" }
+                        )
+                        "Manage sources"
+                    )
+                    button(
+                        variant: ButtonVariant::Outline,
+                        attrs: attributes! {
+                            type="button"
+                            @click=$(|_e: Event| {
+                                create.set(
+                                    CreateDraft {
+                                        seq: create.get().seq + 1,
+                                        source_key: "".to_owned(),
+                                        date: default_date.clone(),
+                                    },
+                                );
+                                create_open.set(true);
+                            })
+                        },
+                        icon(
+                            data: iconify_icon!("lucide:plus"),
+                            attrs: attributes! { class="size-4" }
+                        )
+                        "Add expense"
+                    )
+                </div>
+            </div>
 
-              <div class="flex flex-wrap items-center justify-between gap-3">
-                  <div
-                      role="group"
-                      aria-label="Filter by billed status"
-                      class="flex items-center rounded-full border bg-muted/50 p-0.5 text-xs font-medium"
-                  >
-                      for option in Filter::ALL {
-                          link(
-                              href: expenses_url(month, option),
-                              attrs: attributes! {
-                                  aria-pressed=(if option == filter { "true" } else { "false" })
-                                  class=(if option == filter {
-                                      "rounded-full bg-background px-3 py-1 text-foreground shadow-sm transition-colors"
-                                  } else {
-                                      "rounded-full px-3 py-1 text-muted-foreground transition-colors hover:text-foreground"
-                                  })
-                              },
-                              (option.label())
-                          )
-                      }
-                  </div>
-                  <div class="flex items-center gap-1.5">
-                      <div class="flex items-center gap-1">
-                          link(
-                              href: expenses_url(month.shift(-1), filter),
-                              attrs: attributes! {
-                                  aria-label="Previous month"
-                                  class=(button_variants(ButtonVariant::Ghost, ButtonSize::Icon))
-                              },
-                              icon(data: iconify_icon!("lucide:chevron-left"), attrs: attributes! { class="size-4" })
-                          )
-                          <span class="flex items-center gap-2 rounded-lg px-1 py-1 font-medium tabular-nums" aria-live="polite">
-                              icon(data: iconify_icon!("lucide:calendar"), attrs: attributes! { class="size-4 text-muted-foreground" })
-                              <span class="min-w-32 text-center text-sm sm:text-base">(month.label())</span>
-                          </span>
-                          if month < current {
-                              link(
-                                  href: expenses_url(month.shift(1), filter),
-                                  attrs: attributes! {
-                                      aria-label="Next month"
-                                      class=(button_variants(ButtonVariant::Ghost, ButtonSize::Icon))
-                                  },
-                                  icon(data: iconify_icon!("lucide:chevron-right"), attrs: attributes! { class="size-4" })
-                              )
-                          } else {
-                              button(
-                                  variant: ButtonVariant::Ghost,
-                                  size: ButtonSize::Icon,
-                                  attrs: attributes! { type="button" aria-label="Next month" disabled="" },
-                                  icon(data: iconify_icon!("lucide:chevron-right"), attrs: attributes! { class="size-4" })
-                              )
-                          }
-                      </div>
-                      button(
-                          variant: ButtonVariant::Ghost,
-                          size: ButtonSize::Icon,
-                          attrs: attributes! { type="button" aria-label="Refresh" @click=$(|_e: Event| version.increment()) },
-                          icon(data: iconify_icon!("lucide:refresh-cw"), attrs: attributes! { class="size-4" })
-                      )
-                  </div>
-              </div>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div
+                    role="group"
+                    aria-label="Filter by billed status"
+                    class="flex items-center rounded-full border bg-muted/50 p-0.5 text-xs font-medium"
+                >
+                    for option in Filter::ALL {
+                        link(
+                            href: expenses_url(month, option),
+                            attrs: attributes! {
+                                aria-pressed=(if option == filter {
+                                    "true"
+                                } else {
+                                    "false"
+                                })
+                                class=(if option == filter {
+                                    "rounded-full bg-background px-3 py-1 text-foreground shadow-sm transition-colors"
+                                } else {
+                                    "rounded-full px-3 py-1 text-muted-foreground transition-colors hover:text-foreground"
+                                })
+                            },
+                            (option.label())
+                        )
+                    }
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <div class="flex items-center gap-1">
+                        link(
+                            href: expenses_url(month.shift(-1), filter),
+                            attrs: attributes! {
+                                aria-label="Previous month"
+                                class=(button_variants(
+                                    ButtonVariant::Ghost,
+                                    ButtonSize::Icon,
+                                ))
+                            },
+                            icon(
+                                data: iconify_icon!("lucide:chevron-left"),
+                                attrs: attributes! { class="size-4" }
+                            )
+                        )
+                        <span
+                            class="flex items-center gap-2 rounded-lg px-1 py-1 font-medium tabular-nums"
+                            aria-live="polite"
+                        >
+                            icon(
+                                data: iconify_icon!("lucide:calendar"),
+                                attrs: attributes! { class="size-4 text-muted-foreground" }
+                            )
+                            <span class="min-w-32 text-center text-sm sm:text-base">
+                                (month.label())
+                            </span>
+                        </span>
+                        if month < current {
+                            link(
+                                href: expenses_url(month.shift(1), filter),
+                                attrs: attributes! {
+                                    aria-label="Next month"
+                                    class=(button_variants(
+                                        ButtonVariant::Ghost,
+                                        ButtonSize::Icon,
+                                    ))
+                                },
+                                icon(
+                                    data: iconify_icon!("lucide:chevron-right"),
+                                    attrs: attributes! { class="size-4" }
+                                )
+                            )
+                        } else {
+                            button(
+                                variant: ButtonVariant::Ghost,
+                                size: ButtonSize::Icon,
+                                attrs: attributes! { type="button" aria-label="Next month" disabled="" },
+                                icon(
+                                    data: iconify_icon!("lucide:chevron-right"),
+                                    attrs: attributes! { class="size-4" }
+                                )
+                            )
+                        }
+                    </div>
+                    button(
+                        variant: ButtonVariant::Ghost,
+                        size: ButtonSize::Icon,
+                        attrs: attributes! {
+                            type="button"
+                            aria-label="Refresh"
+                            @click=$(|_e: Event| version.increment())
+                        },
+                        icon(
+                            data: iconify_icon!("lucide:refresh-cw"),
+                            attrs: attributes! { class="size-4" }
+                        )
+                    )
+                </div>
+            </div>
 
-              if has_total {
-                  <div class="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 sm:px-5">
-                      <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10">
-                          icon(data: iconify_icon!("lucide:wallet"), attrs: attributes! { class="size-4.5 text-primary" })
-                      </span>
-                      <div class="min-w-0 flex-1">
-                          <p class="text-xs text-muted-foreground">"Month total"</p>
-                          <p class="truncate text-xl font-bold tabular-nums sm:text-2xl">(format_inr(month_total_inr))</p>
-                      </div>
-                      if !month_total_billed.is_empty() {
-                          <p class="shrink-0 text-sm text-muted-foreground tabular-nums">
-                              (format_billed_totals(&month_total_billed))
-                          </p>
-                      }
-                  </div>
-              }
+            if has_total {
+                <div
+                    class="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 sm:px-5"
+                >
+                    <span
+                        class="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10"
+                    >
+                        icon(
+                            data: iconify_icon!("lucide:wallet"),
+                            attrs: attributes! { class="size-4.5 text-primary" }
+                        )
+                    </span>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-xs text-muted-foreground">"Month total"</p>
+                        <p class="truncate text-xl font-bold tabular-nums sm:text-2xl">
+                            (format_inr(month_total_inr))
+                        </p>
+                    </div>
+                    if !month_total_billed.is_empty() {
+                        <p class="shrink-0 text-sm text-muted-foreground tabular-nums">
+                            (format_billed_totals(&month_total_billed))
+                        </p>
+                    }
+                </div>
+            }
 
-              if source_count == 0 {
-                  <div class="rounded-2xl border">
-                      empty(
-                          icon_data: iconify_icon!("lucide:receipt-text"),
-                          title: "No sources yet",
-                          description: Some("Add a source, then record its bills."),
-                          button(
-                              attrs: attributes! { type="button" @click=$(|_e: Event| manage_open.set(true)) },
-                              icon(data: iconify_icon!("lucide:plus"), attrs: attributes! { class="size-4" })
-                              "Add source"
-                          )
-                      )
-                  </div>
-              } else if filter == Filter::Billed && !month_has_bills {
-                  no_bills(month: month, compact: false, ui: &ui)
-              } else {
-                  if filter != Filter::Billed && !month_has_bills {
-                      no_bills(month: month, compact: true, ui: &ui)
-                  }
-                  if !main.is_empty() {
-                      <div class="grid items-start gap-3 md:grid-cols-2">
-                          #[key(total.source.source.key.clone())]
-                          for total in &main {
-                              source_card(total: total, ui: &ui)
-                          }
-                      </div>
-                  } else if inactive.is_empty() {
-                      <div class="rounded-2xl border">
-                          empty(
-                              icon_data: iconify_icon!("lucide:receipt-text"),
-                              title: "Every source is billed",
-                              description: Some(all_billed.as_str())
-                          )
-                      </div>
-                  }
-                  if !inactive.is_empty() {
-                      <div class="rounded-2xl border bg-card/40">
-                          <button
-                              type="button"
-                              class="flex w-full items-center gap-2 rounded-2xl px-4 py-3 text-left text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
-                              aria-controls="inactive-sources"
-                              :aria-expanded=$(if show_inactive.get() { "true" } else { "false" })
-                              @click=$(|_e: Event| show_inactive.toggle())
-                          >
-                              icon(data: iconify_icon!("lucide:archive"), attrs: attributes! { class="size-4 text-muted-foreground" })
-                              "Inactive sources"
-                              badge(variant: BadgeVariant::Secondary, (inactive_count))
-                              <span
-                                  class="ml-auto text-muted-foreground transition-transform"
-                                  :style=$(if show_inactive.get() { "transform: rotate(180deg)" } else { "" })
-                              >
-                                  icon(data: iconify_icon!("lucide:chevron-down"), attrs: attributes! { class="size-4" })
-                              </span>
-                          </button>
-                          <div id="inactive-sources" class="px-3 pb-3" :hidden=$(!show_inactive.get())>
-                              <div class="grid items-start gap-3 md:grid-cols-2">
-                                  #[key(total.source.source.key.clone())]
-                                  for total in &inactive {
-                                      source_card(total: total, ui: &ui)
-                                  }
-                              </div>
-                          </div>
-                      </div>
-                  }
-              }
-          </section>
-      </div>
+            if source_count == 0 {
+                <div class="rounded-2xl border">
+                    empty(
+                        icon_data: iconify_icon!("lucide:receipt-text"),
+                        title: "No sources yet",
+                        description: Some("Add a source, then record its bills."),
+                        button(
+                            attrs: attributes! {
+                                type="button"
+                                @click=$(|_e: Event| manage_open.set(true))
+                            },
+                            icon(
+                                data: iconify_icon!("lucide:plus"),
+                                attrs: attributes! { class="size-4" }
+                            )
+                            "Add source"
+                        )
+                    )
+                </div>
+            } else if filter == Filter::Billed && !month_has_bills {
+                no_bills(month: month, compact: false, ui: &ui)
+            } else {
+                if filter != Filter::Billed && !month_has_bills {
+                    no_bills(month: month, compact: true, ui: &ui)
+                }
+                if !main.is_empty() {
+                    <div class="grid items-start gap-3 md:grid-cols-2">
+                        #[key(total.source.source.key.clone())]
+                        for total in &main {
+                            source_card(total: total, ui: &ui)
+                        }
+                    </div>
+                } else if inactive.is_empty() {
+                    <div class="rounded-2xl border">
+                        empty(
+                            icon_data: iconify_icon!("lucide:receipt-text"),
+                            title: "Every source is billed",
+                            description: Some(all_billed.as_str())
+                        )
+                    </div>
+                }
+                if !inactive.is_empty() {
+                    <div class="rounded-2xl border bg-card/40">
+                        <button
+                            type="button"
+                            class="flex w-full items-center gap-2 rounded-2xl px-4 py-3 text-left text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+                            aria-controls="inactive-sources"
+                            :aria-expanded=$(if show_inactive.get() {
+                                "true"
+                            } else {
+                                "false"
+                            })
+                            @click=$(|_e: Event| show_inactive.toggle())
+                        >
+                            icon(
+                                data: iconify_icon!("lucide:archive"),
+                                attrs: attributes! { class="size-4 text-muted-foreground" }
+                            )
+                            "Inactive sources"
+                            badge(variant: BadgeVariant::Secondary, (inactive_count))
+                            <span
+                                class="ml-auto text-muted-foreground transition-transform"
+                                :style=$(if show_inactive.get() {
+                                    "transform: rotate(180deg)"
+                                } else {
+                                    ""
+                                })
+                            >
+                                icon(
+                                    data: iconify_icon!("lucide:chevron-down"),
+                                    attrs: attributes! { class="size-4" }
+                                )
+                            </span>
+                        </button>
+                        <div
+                            id="inactive-sources"
+                            class="px-3 pb-3"
+                            :hidden=$(!show_inactive.get())
+                        >
+                            <div class="grid items-start gap-3 md:grid-cols-2">
+                                #[key(total.source.source.key.clone())]
+                                for total in &inactive {
+                                    source_card(total: total, ui: &ui)
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            }
+        </section>
+    </div>
 
-      create_expense_dialog(month: month, sources: &sources, return_to: &return_to, ui: &ui)
-      edit_expense_dialog(return_to: &return_to, ui: &ui)
-      invoice_viewer(ui: &ui)
-      manage_sources_dialog(open: &manage_open, sources: &sources, toast: toast, version: &version)
-  }
+    create_expense_dialog(
+        month: month,
+        sources: &sources,
+        return_to: &return_to,
+        ui: &ui
+    )
+    edit_expense_dialog(return_to: &return_to, ui: &ui)
+    invoice_viewer(ui: &ui)
+    manage_sources_dialog(
+        open: &manage_open,
+        sources: &sources,
+        toast: toast,
+        version: &version
+    )
+}
   .boxed())
 }
 
 /// "No bills for <month> yet" prompt (full empty state, or a compact strip).
 #[component]
 async fn no_bills(cx: &Cx, month: Month, compact: bool, ui: &ExpenseUi) -> Result<impl View> {
-  let ExpenseUi { create_open, create, .. } = ui.clone();
+  let ExpenseUi {
+    create_open,
+    create,
+    ..
+  } = ui.clone();
   let default_date = month.default_bill_date().to_string();
   let title = format!("No bills for {} yet", month.label());
   let add = view! {
-      button(
-          size: if compact { ButtonSize::Lg } else { ButtonSize::Md },
-          attrs: attributes! {
-              type="button"
-              @click=$(|_e: Event| {
-                  create.set(CreateDraft { seq: create.get().seq + 1, source_key: "".to_owned(), date: default_date.clone() });
-                  create_open.set(true);
-              })
-          },
-          icon(data: iconify_icon!("lucide:plus"), attrs: attributes! { class="size-4" })
-          "Add bill"
-      )
-  };
+    button(
+        size: if compact { ButtonSize::Lg } else { ButtonSize::Md },
+        attrs: attributes! {
+            type="button"
+            @click=$(|_e: Event| {
+                create.set(
+                    CreateDraft {
+                        seq: create.get().seq + 1,
+                        source_key: "".to_owned(),
+                        date: default_date.clone(),
+                    },
+                );
+                create_open.set(true);
+            })
+        },
+        icon(data: iconify_icon!("lucide:plus"), attrs: attributes! { class="size-4" })
+        "Add bill"
+    )
+};
   Ok(view! {
-      if compact {
-          <div class="flex flex-wrap items-center gap-3 rounded-2xl border border-dashed px-4 py-3 sm:px-5">
-              <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-muted">
-                  icon(data: iconify_icon!("lucide:receipt-text"), attrs: attributes! { class="size-4.5 text-muted-foreground" })
-              </span>
-              <div class="min-w-0 flex-1">
-                  <p class="text-sm font-medium">(&title)</p>
-                  <p class="text-xs text-muted-foreground">"Add a bill to start tracking this month."</p>
-              </div>
-              (add)
-          </div>
-      } else {
-          <div class="rounded-2xl border border-dashed">
-              empty(
-                  icon_data: iconify_icon!("lucide:receipt-text"),
-                  title: &title,
-                  description: Some("Please add a bill for this month to start tracking it."),
-                  (add)
-              )
-          </div>
-      }
-  })
+    if compact {
+        <div
+            class="flex flex-wrap items-center gap-3 rounded-2xl border border-dashed px-4 py-3 sm:px-5"
+        >
+            <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-muted">
+                icon(
+                    data: iconify_icon!("lucide:receipt-text"),
+                    attrs: attributes! { class="size-4.5 text-muted-foreground" }
+                )
+            </span>
+            <div class="min-w-0 flex-1">
+                <p class="text-sm font-medium">(&title)</p>
+                <p class="text-xs text-muted-foreground">
+                    "Add a bill to start tracking this month."
+                </p>
+            </div>
+            (add)
+        </div>
+    } else {
+        <div class="rounded-2xl border border-dashed">
+            empty(
+                icon_data: iconify_icon!("lucide:receipt-text"),
+                title: &title,
+                description: Some(
+                    "Please add a bill for this month to start tracking it.",
+                ),
+                (add)
+            )
+        </div>
+    }
+})
 }
 
 /// One source's card: totals, labels, and (expanded) its bills with actions.
@@ -880,205 +1037,310 @@ async fn source_card(cx: &Cx, total: &SourceMonthTotal, ui: &ExpenseUi) -> Resul
   let default_date = Month::current().default_bill_date().to_string();
 
   Ok(view! {
-      card(
-          attrs: attributes! { class=(if source.active { "" } else { "opacity-75" }) },
-          card_content(
-              attrs: attributes! { class="px-4 py-4 sm:px-5" },
-              <div class="flex items-center gap-3">
-                  source_icon(source_key: &source.key)
-                  <div class="min-w-0 flex-1">
-                      <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <h3 class="min-w-0 truncate text-sm font-semibold sm:text-base">(&source.name)</h3>
-                          if !source.active {
-                              badge(variant: BadgeVariant::Outline, attrs: attributes! { class="shrink-0" }, "Inactive")
-                          }
-                          for label in &total.labels {
-                              badge(variant: BadgeVariant::Secondary, attrs: attributes! { class="max-w-40 shrink-0 truncate" }, (label))
-                          }
-                      </div>
-                      if let Some(description) = &source.description {
-                          <p class="line-clamp-2 text-xs break-words text-muted-foreground">(description)</p>
-                      }
-                  </div>
-                  if !has_entries {
-                      if source.active {
-                          button(
-                              variant: ButtonVariant::Outline,
-                              size: ButtonSize::Sm,
-                              attrs: attributes! {
-                                  type="button"
-                                  class="shrink-0"
-                                  @click=$(|_e: Event| {
-                                      create.set(CreateDraft { seq: create.get().seq + 1, source_key: key.clone(), date: default_date.clone() });
-                                      create_open.set(true);
-                                  })
-                              },
-                              icon(data: iconify_icon!("lucide:plus"), attrs: attributes! { class="size-4" })
-                              "Add bill"
-                          )
-                      } else {
-                          <span class="shrink-0 text-xs text-muted-foreground">"No bill"</span>
-                      }
-                  } else {
-                      <div class="shrink-0 text-right">
-                          <p class="text-sm font-bold tabular-nums sm:text-lg">(format_inr(total.total_inr))</p>
-                          if !total.total_billed.is_empty() {
-                              <p class="text-xs text-muted-foreground tabular-nums">(format_billed_totals(&total.total_billed))</p>
-                          }
-                      </div>
-                      button(
-                          variant: ButtonVariant::Ghost,
-                          size: ButtonSize::Icon,
-                          attrs: attributes! {
-                              type="button"
-                              class="[&]:size-8"
-                              :aria-label=$(if expanded.get() { "Hide details" } else { "Show details" })
-                              :aria-expanded=$(if expanded.get() { "true" } else { "false" })
-                              @click=$(|_e: Event| expanded.toggle())
-                          },
-                          icon(data: iconify_icon!("lucide:ellipsis-vertical"), attrs: attributes! { class="size-4" })
-                      )
-                  }
-              </div>
+    card(
+        attrs: attributes! { class=(if source.active { "" } else { "opacity-75" }) },
+        card_content(
+            attrs: attributes! { class="px-4 py-4 sm:px-5" },
+            <div class="flex items-center gap-3">
+                source_icon(source_key: &source.key)
+                <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <h3 class="min-w-0 truncate text-sm font-semibold sm:text-base">
+                            (&source.name)
+                        </h3>
+                        if !source.active {
+                            badge(
+                                variant: BadgeVariant::Outline,
+                                attrs: attributes! { class="shrink-0" },
+                                "Inactive"
+                            )
+                        }
+                        for label in &total.labels {
+                            badge(
+                                variant: BadgeVariant::Secondary,
+                                attrs: attributes! { class="max-w-40 shrink-0 truncate" },
+                                (label)
+                            )
+                        }
+                    </div>
+                    if let Some(description) = &source.description {
+                        <p
+                            class="line-clamp-2 text-xs break-words text-muted-foreground"
+                        >
+                            (description)
+                        </p>
+                    }
+                </div>
+                if !has_entries {
+                    if source.active {
+                        button(
+                            variant: ButtonVariant::Outline,
+                            size: ButtonSize::Sm,
+                            attrs: attributes! {
+                                type="button"
+                                class="shrink-0"
+                                @click=$(|_e: Event| {
+                                    create.set(
+                                        CreateDraft {
+                                            seq: create.get().seq + 1,
+                                            source_key: key.clone(),
+                                            date: default_date.clone(),
+                                        },
+                                    );
+                                    create_open.set(true);
+                                })
+                            },
+                            icon(
+                                data: iconify_icon!("lucide:plus"),
+                                attrs: attributes! { class="size-4" }
+                            )
+                            "Add bill"
+                        )
+                    } else {
+                        <span class="shrink-0 text-xs text-muted-foreground">
+                            "No bill"
+                        </span>
+                    }
+                } else {
+                    <div class="shrink-0 text-right">
+                        <p class="text-sm font-bold tabular-nums sm:text-lg">
+                            (format_inr(total.total_inr))
+                        </p>
+                        if !total.total_billed.is_empty() {
+                            <p class="text-xs text-muted-foreground tabular-nums">
+                                (format_billed_totals(&total.total_billed))
+                            </p>
+                        }
+                    </div>
+                    button(
+                        variant: ButtonVariant::Ghost,
+                        size: ButtonSize::Icon,
+                        attrs: attributes! {
+                            type="button"
+                            class="[&]:size-8"
+                            :aria-label=$(if expanded.get() {
+                                "Hide details"
+                            } else {
+                                "Show details"
+                            })
+                            :aria-expanded=$(if expanded.get() {
+                                "true"
+                            } else {
+                                "false"
+                            })
+                            @click=$(|_e: Event| expanded.toggle())
+                        },
+                        icon(
+                            data: iconify_icon!("lucide:ellipsis-vertical"),
+                            attrs: attributes! { class="size-4" }
+                        )
+                    )
+                }
+            </div>
 
-              if has_entries {
-                  <ul class="mt-3 divide-y rounded-xl border" :hidden=$(!expanded.get())>
-                      #[key(entry.id)]
-                      for entry in &total.entries {
-                          let id = entry.id;
-                          let date_iso = entry.date.to_string();
-                          let label = entry.label.clone().unwrap_or_default();
-                          let note = entry.note.clone().unwrap_or_default();
-                          let inr = expenses::amount_input_value(entry.inr_paise);
-                          let billed = entry.billed_cents.map(expenses::amount_input_value).unwrap_or_default();
-                          let currency = BilledCurrency::from_code(&entry.billed_currency).code().to_owned();
-                          let link_value = entry.invoice_link.clone().unwrap_or_default();
-                          let has_file = entry.invoice_blob.is_some();
-                          let file_name = entry.invoice_name.clone().unwrap_or_default();
-                          let is_pdf = entry.invoice_mime.as_deref() == Some("application/pdf");
-                          let day = format_day(entry.date);
-                          let name = source_name.clone();
-                          <li
-                              class="flex items-center gap-2 px-3 py-2.5 text-sm"
-                              @mouseleave=$(|_e: Event| if confirm.get() == id { confirm.set(0i64); })
-                          >
-                              <div class="min-w-0 flex-1">
-                                  <div class="flex flex-wrap items-center gap-x-2">
-                                      <span class="font-mono text-xs text-muted-foreground">(&day)</span>
-                                      if let Some(label) = &entry.label {
-                                          badge(variant: BadgeVariant::Outline, attrs: attributes! { class="text-[11px]" }, (label))
-                                      }
-                                  </div>
-                                  <p class="mt-0.5 tabular-nums">
-                                      <span class="font-semibold">(format_inr(entry.inr_paise))</span>
-                                      if let Some(cents) = entry.billed_cents {
-                                          <span class="ml-1.5 text-xs text-muted-foreground">
-                                              (format_billed(cents, BilledCurrency::from_code(&entry.billed_currency)))
-                                          </span>
-                                      }
-                                  </p>
-                                  if let Some(note) = &entry.note {
-                                      <p class="mt-0.5 line-clamp-2 text-xs text-muted-foreground">(note)</p>
-                                  }
-                              </div>
-                              <div class="flex shrink-0 items-center gap-0.5">
-                                  if let Some(link) = &entry.invoice_link {
-                                      <a
-                                          href=(link)
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          aria-label="Open invoice link"
-                                          title="Open invoice link"
-                                          class=(class!(button_variants(ButtonVariant::Ghost, ButtonSize::Icon), "[&]:size-8"))
-                                      >
-                                          icon(data: iconify_icon!("lucide:external-link"), attrs: attributes! { class="size-4" })
-                                      </a>
-                                  }
-                                  if has_file {
-                                      button(
-                                          variant: ButtonVariant::Ghost,
-                                          size: ButtonSize::Icon,
-                                          attrs: attributes! {
-                                              type="button"
-                                              class="[&]:size-8"
-                                              title="View invoice"
-                                              aria-label=(if file_name.is_empty() { "View invoice".to_owned() } else { format!("View {file_name}") })
-                                              @click=$(|_e: Event| {
-                                                  viewer.set(Viewer { id: id, title: name.clone(), date: date_iso.clone(), is_pdf: is_pdf });
-                                                  viewer_open.set(true);
-                                              })
-                                          },
-                                          icon(data: iconify_icon!("lucide:eye"), attrs: attributes! { class="size-4" })
-                                      )
-                                  }
-                                  button(
-                                      variant: ButtonVariant::Ghost,
-                                      size: ButtonSize::Icon,
-                                      attrs: attributes! {
-                                          type="button"
-                                          class="[&]:size-8"
-                                          aria-label="Edit expense"
-                                          @click=$(|_e: Event| {
-                                              edit.set(ExpenseDraft {
-                                                  seq: edit.get().seq + 1,
-                                                  id: id,
-                                                  source_name: name.clone(),
-                                                  date: date_iso.clone(),
-                                                  label: label.clone(),
-                                                  note: note.clone(),
-                                                  inr: inr.clone(),
-                                                  billed: billed.clone(),
-                                                  invoice_link: link_value.clone(),
-                                                  has_file: has_file,
-                                                  file_name: file_name.clone(),
-                                              });
-                                              e_currency.set(currency.clone());
-                                              e_remove_file.set(false);
-                                              edit_open.set(true);
-                                          })
-                                      },
-                                      icon(data: iconify_icon!("lucide:pencil"), attrs: attributes! { class="size-4" })
-                                  )
-                                  button(
-                                      variant: ButtonVariant::Ghost,
-                                      size: ButtonSize::Icon,
-                                      attrs: attributes! {
-                                          type="button"
-                                          class="[&]:size-8 hover:bg-destructive/10 hover:text-destructive"
-                                          aria-label="Delete expense"
-                                          :hidden=$(confirm.get() == id)
-                                          @click=$(|_e: Event| confirm.set(id))
-                                      },
-                                      icon(data: iconify_icon!("lucide:trash-2"), attrs: attributes! { class="size-4" })
-                                  )
-                                  button(
-                                      variant: ButtonVariant::Destructive,
-                                      size: ButtonSize::Sm,
-                                      attrs: attributes! {
-                                          type="button"
-                                          class="[&]:h-7 [&]:px-2 [&]:text-xs"
-                                          :hidden=$(confirm.get() != id)
-                                          @click=$(async |_e: Event| {
-                                              confirm.set(0i64);
-                                              let result = delete_expense(id).await;
-                                              if result.is_ok() {
-                                                  toast.set(Toast { seq: toast.get().seq + 1, kind: "success".to_owned(), title: "Expense deleted".to_owned(), description: "".to_owned() });
-                                                  version.increment();
-                                              } else {
-                                                  toast.set(Toast { seq: toast.get().seq + 1, kind: "error".to_owned(), title: "Could not delete expense".to_owned(), description: result.unwrap_err() });
-                                              }
-                                          })
-                                      },
-                                      "Confirm?"
-                                  )
-                              </div>
-                          </li>
-                      }
-                  </ul>
-              }
-          )
-      )
-  })
+            if has_entries {
+                <ul class="mt-3 divide-y rounded-xl border" :hidden=$(!expanded.get())>
+                    #[key(entry.id)]
+                    for entry in &total.entries {
+                        let id = entry.id;
+                        let date_iso = entry.date.to_string();
+                        let label = entry.label.clone().unwrap_or_default();
+                        let note = entry.note.clone().unwrap_or_default();
+                        let inr = expenses::amount_input_value(entry.inr_paise);
+                        let billed = entry
+                            .billed_cents
+                            .map(expenses::amount_input_value)
+                            .unwrap_or_default();
+                        let currency = BilledCurrency::from_code(&entry.billed_currency)
+                            .code()
+                            .to_owned();
+                        let link_value = entry.invoice_link.clone().unwrap_or_default();
+                        let has_file = entry.invoice_blob.is_some();
+                        let file_name = entry.invoice_name.clone().unwrap_or_default();
+                        let is_pdf = entry.invoice_mime.as_deref()
+                            == Some("application/pdf");
+                        let day = format_day(entry.date);
+                        let name = source_name.clone();
+                        <li
+                            class="flex items-center gap-2 px-3 py-2.5 text-sm"
+                            @mouseleave=$(|_e: Event| if confirm.get() == id {
+                                confirm.set(0i64);
+                            })
+                        >
+                            <div class="min-w-0 flex-1">
+                                <div class="flex flex-wrap items-center gap-x-2">
+                                    <span class="font-mono text-xs text-muted-foreground">
+                                        (&day)
+                                    </span>
+                                    if let Some(label) = &entry.label {
+                                        badge(
+                                            variant: BadgeVariant::Outline,
+                                            attrs: attributes! { class="text-[11px]" },
+                                            (label)
+                                        )
+                                    }
+                                </div>
+                                <p class="mt-0.5 tabular-nums">
+                                    <span class="font-semibold">
+                                        (format_inr(entry.inr_paise))
+                                    </span>
+                                    if let Some(cents) = entry.billed_cents {
+                                        <span class="ml-1.5 text-xs text-muted-foreground">
+                                            (format_billed(
+                                                cents,
+                                                BilledCurrency::from_code(&entry.billed_currency),
+                                            ))
+                                        </span>
+                                    }
+                                </p>
+                                if let Some(note) = &entry.note {
+                                    <p
+                                        class="mt-0.5 line-clamp-2 text-xs text-muted-foreground"
+                                    >
+                                        (note)
+                                    </p>
+                                }
+                            </div>
+                            <div class="flex shrink-0 items-center gap-0.5">
+                                if let Some(link) = &entry.invoice_link {
+                                    <a
+                                        href=(link)
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        aria-label="Open invoice link"
+                                        title="Open invoice link"
+                                        class=(class!(
+                                            button_variants(ButtonVariant::Ghost, ButtonSize::Icon),
+                                            "[&]:size-8",
+                                        ))
+                                    >
+                                        icon(
+                                            data: iconify_icon!("lucide:external-link"),
+                                            attrs: attributes! { class="size-4" }
+                                        )
+                                    </a>
+                                }
+                                if has_file {
+                                    button(
+                                        variant: ButtonVariant::Ghost,
+                                        size: ButtonSize::Icon,
+                                        attrs: attributes! {
+                                            type="button"
+                                            class="[&]:size-8"
+                                            title="View invoice"
+                                            aria-label=(if file_name.is_empty() {
+                                                "View invoice".to_owned()
+                                            } else {
+                                                format!("View {file_name}")
+                                            })
+                                            @click=$(|_e: Event| {
+                                                viewer.set(
+                                                    Viewer {
+                                                        id: id,
+                                                        title: name.clone(),
+                                                        date: date_iso.clone(),
+                                                        is_pdf: is_pdf,
+                                                    },
+                                                );
+                                                viewer_open.set(true);
+                                            })
+                                        },
+                                        icon(
+                                            data: iconify_icon!("lucide:eye"),
+                                            attrs: attributes! { class="size-4" }
+                                        )
+                                    )
+                                }
+                                button(
+                                    variant: ButtonVariant::Ghost,
+                                    size: ButtonSize::Icon,
+                                    attrs: attributes! {
+                                        type="button"
+                                        class="[&]:size-8"
+                                        aria-label="Edit expense"
+                                        @click=$(|_e: Event| {
+                                            edit.set(
+                                                ExpenseDraft {
+                                                    seq: edit.get().seq + 1,
+                                                    id: id,
+                                                    source_name: name.clone(),
+                                                    date: date_iso.clone(),
+                                                    label: label.clone(),
+                                                    note: note.clone(),
+                                                    inr: inr.clone(),
+                                                    billed: billed.clone(),
+                                                    invoice_link: link_value.clone(),
+                                                    has_file: has_file,
+                                                    file_name: file_name.clone(),
+                                                },
+                                            );
+                                            e_currency.set(currency.clone());
+                                            e_remove_file.set(false);
+                                            edit_open.set(true);
+                                        })
+                                    },
+                                    icon(
+                                        data: iconify_icon!("lucide:pencil"),
+                                        attrs: attributes! { class="size-4" }
+                                    )
+                                )
+                                button(
+                                    variant: ButtonVariant::Ghost,
+                                    size: ButtonSize::Icon,
+                                    attrs: attributes! {
+                                        type="button"
+                                        class="[&]:size-8 hover:bg-destructive/10 hover:text-destructive"
+                                        aria-label="Delete expense"
+                                        :hidden=$(confirm.get() == id)
+                                        @click=$(|_e: Event| confirm.set(id))
+                                    },
+                                    icon(
+                                        data: iconify_icon!("lucide:trash-2"),
+                                        attrs: attributes! { class="size-4" }
+                                    )
+                                )
+                                button(
+                                    variant: ButtonVariant::Destructive,
+                                    size: ButtonSize::Sm,
+                                    attrs: attributes! {
+                                        type="button"
+                                        class="[&]:h-7 [&]:px-2 [&]:text-xs"
+                                        :hidden=$(confirm.get() != id)
+                                        @click=$(async |_e: Event| {
+                                            confirm.set(0i64);
+                                            let result = delete_expense(id).await;
+                                            if result.is_ok() {
+                                                toast.set(
+                                                    Toast {
+                                                        seq: toast.get().seq + 1,
+                                                        kind: "success".to_owned(),
+                                                        title: "Expense deleted".to_owned(),
+                                                        description: "".to_owned(),
+                                                    },
+                                                );
+                                                version.increment();
+                                            } else {
+                                                toast.set(
+                                                    Toast {
+                                                        seq: toast.get().seq + 1,
+                                                        kind: "error".to_owned(),
+                                                        title: "Could not delete expense".to_owned(),
+                                                        description: result.unwrap_err(),
+                                                    },
+                                                );
+                                            }
+                                        })
+                                    },
+                                    "Confirm?"
+                                )
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        )
+    )
+})
 }
 
 // ---------------------------------------------------------------------------
@@ -1096,58 +1358,74 @@ async fn billed_amount_field(
 ) -> Result<impl View> {
   let currency = currency.clone();
   Ok(view! {
-      <div class="space-y-1.5">
-          label(
-              attrs: attributes! { for=(id) },
-              "Billed (" $(if currency.get() == "EUR" { "€" } else { "$" }) ") "
-              <span class="font-normal text-muted-foreground">"(optional)"</span>
-          )
-          <div class="flex h-9 w-full min-w-0 items-center rounded-lg border border-border transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background has-[input:invalid]:border-destructive">
-              <input
-                  id=(id)
-                  name="billed"
-                  inputmode="decimal"
-                  autocomplete="off"
-                  pattern=(AMOUNT_PATTERN)
-                  title="An amount like 20 or 20.50"
-                  placeholder=(placeholder)
-                  class="h-full min-w-0 flex-1 bg-transparent px-3 text-sm outline-none placeholder:text-muted-foreground"
-                  :value=(value)
-              >
-              <input type="hidden" name="billed_currency" :value=$(currency.get())>
-              <div class="flex items-center gap-0.5 pr-1" role="radiogroup" aria-label="Billed currency">
-                  for code in BilledCurrency::ALL {
-                      let code_str = code.code();
-                      <button
-                          type="button"
-                          role="radio"
-                          aria-label=(code_str)
-                          title=(code_str)
-                          :aria-checked=$(if currency.get() == code_str { "true" } else { "false" })
-                          :class=$(if currency.get() == code_str {
-                              "grid size-6 place-items-center rounded-md bg-foreground/10 text-xs font-medium text-foreground"
-                          } else {
-                              "grid size-6 place-items-center rounded-md text-xs font-medium text-muted-foreground hover:bg-foreground/5"
-                          })
-                          @click=$(|_e: Event| currency.set(code_str.to_owned()))
-                      >
-                          (code.symbol())
-                      </button>
-                  }
-              </div>
-          </div>
-      </div>
-  })
+    <div class="space-y-1.5">
+        label(
+            attrs: attributes! { for=(id) },
+            "Billed ("
+            $(if currency.get() == "EUR" { "€" } else { "$" })
+            ") "
+            <span class="font-normal text-muted-foreground">"(optional)"</span>
+        )
+        <div
+            class="flex h-9 w-full min-w-0 items-center rounded-lg border border-border transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background has-[input:invalid]:border-destructive"
+        >
+            <input
+                id=(id)
+                name="billed"
+                inputmode="decimal"
+                autocomplete="off"
+                pattern=(AMOUNT_PATTERN)
+                title="An amount like 20 or 20.50"
+                placeholder=(placeholder)
+                class="h-full min-w-0 flex-1 bg-transparent px-3 text-sm outline-none placeholder:text-muted-foreground"
+                :value=(value)
+            >
+            <input type="hidden" name="billed_currency" :value=$(currency.get())>
+            <div
+                class="flex items-center gap-0.5 pr-1"
+                role="radiogroup"
+                aria-label="Billed currency"
+            >
+                for code in BilledCurrency::ALL {
+                    let code_str = code.code();
+                    <button
+                        type="button"
+                        role="radio"
+                        aria-label=(code_str)
+                        title=(code_str)
+                        :aria-checked=$(if currency.get() == code_str {
+                            "true"
+                        } else {
+                            "false"
+                        })
+                        :class=$(if currency.get() == code_str {
+                            "grid size-6 place-items-center rounded-md bg-foreground/10 text-xs font-medium text-foreground"
+                        } else {
+                            "grid size-6 place-items-center rounded-md text-xs font-medium text-muted-foreground hover:bg-foreground/5"
+                        })
+                        @click=$(|_e: Event| currency.set(code_str.to_owned()))
+                    >
+                        (code.symbol())
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+})
 }
 
 /// Dialog chrome: Escape and backdrop clicks close it.
 fn close_on_dismiss(cx: &Cx, id: &'static str, open: &Signal<bool>) -> topcoat::view::Attributes {
   let open = open.clone();
   attributes! {
-      id=(id)
-      @keydown=$(|e: Event| if e.key == "Escape" { open.set(false); })
-      @click=$(|e: Event| if e.target.id == id { open.set(false); })
-  }
+    id=(id)
+    @keydown=$(|e: Event| if e.key == "Escape" {
+        open.set(false);
+    })
+    @click=$(|e: Event| if e.target.id == id {
+        open.set(false);
+    })
+}
 }
 
 #[component]
@@ -1158,7 +1436,11 @@ async fn create_expense_dialog(
   return_to: &str,
   ui: &ExpenseUi,
 ) -> Result<impl View> {
-  let ExpenseUi { create_open, create, .. } = ui.clone();
+  let ExpenseUi {
+    create_open,
+    create,
+    ..
+  } = ui.clone();
   let currency = signal(cx, || "USD".to_owned());
   let pending = signal(cx, || false);
   let today = expenses::today().to_string();
@@ -1168,161 +1450,225 @@ async fn create_expense_dialog(
   attrs.insert(cx, "aria-labelledby", "create-expense-title");
 
   Ok(view! {
-      dialog(
-          open: $(create_open.get()),
-          attrs: attrs,
-          dialog_content(
-              attrs: attributes! { class="max-h-[90svh] overflow-y-auto" },
-              dialog_header(
-                  dialog_title(attrs: attributes! { id="create-expense-title" }, "Add expense")
-                  dialog_description(
-                      "Record a charge. It appears under the month of its charge date — you're viewing "
-                      (month.label()) "."
-                  )
-              )
-              <form
-                  id="create-expense-form"
-                  method="post"
-                  enctype="multipart/form-data"
-                  action=(href!(create_expense_form))
-                  class="space-y-4"
-                  @submit=$(|_e: Event| pending.set(true))
-              >
-                  <input type="hidden" name="return_to" value=(return_to)>
-                  <div class="grid gap-4 sm:grid-cols-2">
-                      <div class="space-y-1.5">
-                          label(attrs: attributes! { for="expense-source" }, "Source")
-                          select(
-                              attrs: attributes! {
-                                  id="expense-source"
-                                  name="source_key"
-                                  required=""
-                                  :value=$(create.read().source_key.to_owned())
-                              },
-                              <option value="">"Pick a source"</option>
-                              for info in &active {
-                                  <option value=(&info.source.key)>
-                                      source_icon(source_key: &info.source.key, size: TileSize::Sm)
-                                      <span>(&info.source.name)</span>
-                                  </option>
-                              }
-                          )
-                      </div>
-                      <div class="space-y-1.5">
-                          label(attrs: attributes! { for="expense-date" }, "Charge date")
-                          input(attrs: attributes! {
-                              id="expense-date"
-                              name="date"
-                              type="date"
-                              required=""
-                              max=(&today)
-                              :value=$(create.read().date.to_owned())
-                          })
-                      </div>
-                  </div>
-                  <div class="grid gap-4 sm:grid-cols-3">
-                      <div class="space-y-1.5">
-                          label(attrs: attributes! { for="expense-inr" }, "Final charge (₹)")
-                          input(attrs: attributes! {
-                              id="expense-inr"
-                              name="inr"
-                              inputmode="decimal"
-                              required=""
-                              autocomplete="off"
-                              pattern=(AMOUNT_PATTERN)
-                              title="An amount like 1750 or 1,750.50"
-                              placeholder="1,750.00"
-                              :value=$({ let _s = create.read().seq; "".to_owned() })
-                          })
-                      </div>
-                      billed_amount_field(
-                          id: "expense-billed",
-                          placeholder: "20.00",
-                          value: expr!({ let _s = create.read().seq; "".to_owned() }),
-                          currency: &currency
-                      )
-                      <div class="space-y-1.5">
-                          label(
-                              attrs: attributes! { for="expense-label" },
-                              "Label " <span class="font-normal text-muted-foreground">"(optional)"</span>
-                          )
-                          input(attrs: attributes! {
-                              id="expense-label"
-                              name="label"
-                              maxlength="120"
-                              autocomplete="off"
-                              placeholder="Pro plan"
-                              :value=$({ let _s = create.read().seq; "".to_owned() })
-                          })
-                      </div>
-                  </div>
-                  <div class="space-y-1.5">
-                      label(
-                          attrs: attributes! { for="expense-note" },
-                          "Note " <span class="font-normal text-muted-foreground">"(optional)"</span>
-                      )
-                      textarea(attrs: attributes! {
-                          id="expense-note"
-                          name="note"
-                          rows="2"
-                          maxlength="2000"
-                          autocomplete="off"
-                          placeholder="Why this charge, who it's for…"
-                          :value=$({ let _s = create.read().seq; "".to_owned() })
-                      })
-                  </div>
-                  <div class="grid gap-4 sm:grid-cols-2">
-                      <div class="space-y-1.5">
-                          label(
-                              attrs: attributes! { for="expense-invoice-link" },
-                              "Invoice URL " <span class="font-normal text-muted-foreground">"(optional)"</span>
-                          )
-                          input(attrs: attributes! {
-                              id="expense-invoice-link"
-                              name="invoice_link"
-                              type="url"
-                              inputmode="url"
-                              autocomplete="off"
-                              spellcheck="false"
-                              placeholder="https://…/invoice.pdf"
-                              :value=$({ let _s = create.read().seq; "".to_owned() })
-                          })
-                      </div>
-                      <div class="space-y-1.5">
-                          label(
-                              attrs: attributes! { for="expense-invoice-file" },
-                              "Invoice file " <span class="font-normal text-muted-foreground">"(image/PDF, ≤4 MiB)"</span>
-                          )
-                          input(attrs: attributes! {
-                              id="expense-invoice-file"
-                              name="file"
-                              type="file"
-                              accept=(INVOICE_ACCEPT)
-                              class="pl-1.5"
-                          })
-                      </div>
-                  </div>
-              </form>
-              dialog_footer(
-                  button(
-                      variant: ButtonVariant::Outline,
-                      attrs: attributes! { type="button" @click=$(|_e: Event| create_open.set(false)) },
-                      "Cancel"
-                  )
-                  button(
-                      attrs: attributes! { type="submit" form="create-expense-form" :disabled=$(pending.get()) },
-                      <span class="contents" :hidden=$(!pending.get())>
-                          icon(data: iconify_icon!("lucide:loader-circle"), attrs: attributes! { class="size-4 animate-spin" })
-                      </span>
-                      <span class="contents" :hidden=$(pending.get())>
-                          icon(data: iconify_icon!("lucide:plus"), attrs: attributes! { class="size-4" })
-                      </span>
-                      "Add expense"
-                  )
-              )
-          )
-      )
-  })
+    dialog(
+        open: $(create_open.get()),
+        attrs: attrs,
+        dialog_content(
+            attrs: attributes! { class="max-h-[90svh] overflow-y-auto" },
+            dialog_header(
+                dialog_title(
+                    attrs: attributes! { id="create-expense-title" },
+                    "Add expense"
+                )
+                dialog_description(
+                    "Record a charge. It appears under the month of its charge date — you're viewing "
+                    (month.label())
+                    "."
+                )
+            )
+            <form
+                id="create-expense-form"
+                method="post"
+                enctype="multipart/form-data"
+                action=(href!(create_expense_form))
+                class="space-y-4"
+                @submit=$(|_e: Event| pending.set(true))
+            >
+                <input type="hidden" name="return_to" value=(return_to)>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div class="space-y-1.5">
+                        label(attrs: attributes! { for="expense-source" }, "Source")
+                        select(
+                            attrs: attributes! {
+                                id="expense-source"
+                                name="source_key"
+                                required=""
+                                :value=$(create.read().source_key.to_owned())
+                            },
+                            <option value="">"Pick a source"</option>
+                            for info in &active {
+                                <option value=(&info.source.key)>
+                                    source_icon(
+                                        source_key: &info.source.key,
+                                        size: TileSize::Sm
+                                    )
+                                    <span>(&info.source.name)</span>
+                                </option>
+                            }
+                        )
+                    </div>
+                    <div class="space-y-1.5">
+                        label(attrs: attributes! { for="expense-date" }, "Charge date")
+                        input(
+                            attrs: attributes! {
+                                id="expense-date"
+                                name="date"
+                                type="date"
+                                required=""
+                                max=(&today)
+                                :value=$(create.read().date.to_owned())
+                            }
+                        )
+                    </div>
+                </div>
+                <div class="grid gap-4 sm:grid-cols-3">
+                    <div class="space-y-1.5">
+                        label(
+                            attrs: attributes! { for="expense-inr" },
+                            "Final charge (₹)"
+                        )
+                        input(
+                            attrs: attributes! {
+                                id="expense-inr"
+                                name="inr"
+                                inputmode="decimal"
+                                required=""
+                                autocomplete="off"
+                                pattern=(AMOUNT_PATTERN)
+                                title="An amount like 1750 or 1,750.50"
+                                placeholder="1,750.00"
+                                :value=$({
+                                    let _s = create.read().seq;
+                                    "".to_owned()
+                                })
+                            }
+                        )
+                    </div>
+                    billed_amount_field(
+                        id: "expense-billed",
+                        placeholder: "20.00",
+                        value: expr!(
+                            {
+                                let _s = create.read().seq;
+                                "".to_owned()
+                            }
+                        ),
+                        currency: &currency
+                    )
+                    <div class="space-y-1.5">
+                        label(
+                            attrs: attributes! { for="expense-label" },
+                            "Label "
+                            <span class="font-normal text-muted-foreground">
+                                "(optional)"
+                            </span>
+                        )
+                        input(
+                            attrs: attributes! {
+                                id="expense-label"
+                                name="label"
+                                maxlength="120"
+                                autocomplete="off"
+                                placeholder="Pro plan"
+                                :value=$({
+                                    let _s = create.read().seq;
+                                    "".to_owned()
+                                })
+                            }
+                        )
+                    </div>
+                </div>
+                <div class="space-y-1.5">
+                    label(
+                        attrs: attributes! { for="expense-note" },
+                        "Note "
+                        <span class="font-normal text-muted-foreground">
+                            "(optional)"
+                        </span>
+                    )
+                    textarea(
+                        attrs: attributes! {
+                            id="expense-note"
+                            name="note"
+                            rows="2"
+                            maxlength="2000"
+                            autocomplete="off"
+                            placeholder="Why this charge, who it's for…"
+                            :value=$({
+                                let _s = create.read().seq;
+                                "".to_owned()
+                            })
+                        }
+                    )
+                </div>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div class="space-y-1.5">
+                        label(
+                            attrs: attributes! { for="expense-invoice-link" },
+                            "Invoice URL "
+                            <span class="font-normal text-muted-foreground">
+                                "(optional)"
+                            </span>
+                        )
+                        input(
+                            attrs: attributes! {
+                                id="expense-invoice-link"
+                                name="invoice_link"
+                                type="url"
+                                inputmode="url"
+                                autocomplete="off"
+                                spellcheck="false"
+                                placeholder="https://…/invoice.pdf"
+                                :value=$({
+                                    let _s = create.read().seq;
+                                    "".to_owned()
+                                })
+                            }
+                        )
+                    </div>
+                    <div class="space-y-1.5">
+                        label(
+                            attrs: attributes! { for="expense-invoice-file" },
+                            "Invoice file "
+                            <span class="font-normal text-muted-foreground">
+                                "(image/PDF, ≤4 MiB)"
+                            </span>
+                        )
+                        input(
+                            attrs: attributes! {
+                                id="expense-invoice-file"
+                                name="file"
+                                type="file"
+                                accept=(INVOICE_ACCEPT)
+                                class="pl-1.5"
+                            }
+                        )
+                    </div>
+                </div>
+            </form>
+            dialog_footer(
+                button(
+                    variant: ButtonVariant::Outline,
+                    attrs: attributes! {
+                        type="button"
+                        @click=$(|_e: Event| create_open.set(false))
+                    },
+                    "Cancel"
+                )
+                button(
+                    attrs: attributes! {
+                        type="submit"
+                        form="create-expense-form"
+                        :disabled=$(pending.get())
+                    },
+                    <span class="contents" :hidden=$(!pending.get())>
+                        icon(
+                            data: iconify_icon!("lucide:loader-circle"),
+                            attrs: attributes! { class="size-4 animate-spin" }
+                        )
+                    </span>
+                    <span class="contents" :hidden=$(pending.get())>
+                        icon(
+                            data: iconify_icon!("lucide:plus"),
+                            attrs: attributes! { class="size-4" }
+                        )
+                    </span>
+                    "Add expense"
+                )
+            )
+        )
+    )
+})
 }
 
 #[component]
@@ -1340,201 +1686,296 @@ async fn edit_expense_dialog(cx: &Cx, return_to: &str, ui: &ExpenseUi) -> Result
   attrs.insert(cx, "aria-labelledby", "edit-expense-title");
 
   Ok(view! {
-      dialog(
-          open: $(edit_open.get()),
-          attrs: attrs,
-          dialog_content(
-              attrs: attributes! { class="max-h-[90svh] overflow-y-auto" },
-              dialog_header(
-                  dialog_title(attrs: attributes! { id="edit-expense-title" }, "Edit expense")
-                  dialog_description($(edit.read().source_name.to_owned()) " · " $(edit.read().date.to_owned()))
-              )
-              <form
-                  id="edit-expense-form"
-                  method="post"
-                  enctype="multipart/form-data"
-                  action=(href!(update_expense_form))
-                  class="space-y-4"
-                  @submit=$(|_e: Event| pending.set(true))
-              >
-                  <input type="hidden" name="return_to" value=(return_to)>
-                  <input type="hidden" name="id" :value=$(edit.get().id)>
-                  <input type="hidden" name="remove_file" :value=$(if e_remove_file.get() { "1" } else { "" })>
-                  <div class="grid gap-4 sm:grid-cols-2">
-                      <div class="space-y-1.5">
-                          label(attrs: attributes! { for="edit-expense-date" }, "Charge date")
-                          input(attrs: attributes! {
-                              id="edit-expense-date"
-                              name="date"
-                              type="date"
-                              required=""
-                              max=(&today)
-                              :value=$(edit.read().date.to_owned())
-                          })
-                      </div>
-                      <div class="space-y-1.5">
-                          label(
-                              attrs: attributes! { for="edit-expense-label" },
-                              "Label " <span class="font-normal text-muted-foreground">"(optional)"</span>
-                          )
-                          input(attrs: attributes! {
-                              id="edit-expense-label"
-                              name="label"
-                              maxlength="120"
-                              autocomplete="off"
-                              :value=$(edit.read().label.to_owned())
-                          })
-                      </div>
-                  </div>
-                  <div class="space-y-1.5">
-                      label(
-                          attrs: attributes! { for="edit-expense-note" },
-                          "Note " <span class="font-normal text-muted-foreground">"(optional)"</span>
-                      )
-                      textarea(attrs: attributes! {
-                          id="edit-expense-note"
-                          name="note"
-                          rows="2"
-                          maxlength="2000"
-                          autocomplete="off"
-                          placeholder="Blank clears it"
-                          :value=$(edit.read().note.to_owned())
-                      })
-                  </div>
-                  <div class="grid gap-4 sm:grid-cols-2">
-                      <div class="space-y-1.5">
-                          label(attrs: attributes! { for="edit-expense-inr" }, "Final charge (₹)")
-                          input(attrs: attributes! {
-                              id="edit-expense-inr"
-                              name="inr"
-                              inputmode="decimal"
-                              required=""
-                              autocomplete="off"
-                              pattern=(AMOUNT_PATTERN)
-                              title="An amount like 1750 or 1,750.50"
-                              :value=$(edit.read().inr.to_owned())
-                          })
-                      </div>
-                      billed_amount_field(
-                          id: "edit-expense-billed",
-                          placeholder: "Blank clears it",
-                          value: expr!(edit.read().billed.to_owned()),
-                          currency: &e_currency
-                      )
-                  </div>
-                  <div class="space-y-1.5">
-                      label(
-                          attrs: attributes! { for="edit-expense-link" },
-                          "Invoice URL " <span class="font-normal text-muted-foreground">"(optional, blank clears it)"</span>
-                      )
-                      input(attrs: attributes! {
-                          id="edit-expense-link"
-                          name="invoice_link"
-                          type="url"
-                          inputmode="url"
-                          autocomplete="off"
-                          spellcheck="false"
-                          :value=$(edit.read().invoice_link.to_owned())
-                      })
-                  </div>
-                  <div class="space-y-1.5">
-                      label(attrs: attributes! { for="edit-expense-file" }, "Invoice file")
-                      <div
-                          class="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm"
-                          :hidden=$(if edit.get().has_file { e_remove_file.get() } else { true })
-                      >
-                          <span class="truncate text-muted-foreground">
-                              $(if edit.read().file_name.is_empty() { "Attached".to_owned() } else { edit.read().file_name.to_owned() })
-                          </span>
-                          button(
-                              variant: ButtonVariant::Outline,
-                              size: ButtonSize::Sm,
-                              attrs: attributes! { type="button" @click=$(|_e: Event| e_remove_file.set(true)) },
-                              "Remove"
-                          )
-                      </div>
-                      <p class="text-xs text-muted-foreground" :hidden=$(!e_remove_file.get())>
-                          "The attached file will be removed on save — or pick a replacement below. "
-                          <button type="button" class="underline" @click=$(|_e: Event| e_remove_file.set(false))>"Undo"</button>
-                      </p>
-                      input(attrs: attributes! {
-                          id="edit-expense-file"
-                          name="file"
-                          type="file"
-                          accept=(INVOICE_ACCEPT)
-                          class="pl-1.5"
-                      })
-                  </div>
-              </form>
-              dialog_footer(
-                  button(
-                      variant: ButtonVariant::Outline,
-                      attrs: attributes! { type="button" @click=$(|_e: Event| edit_open.set(false)) },
-                      "Cancel"
-                  )
-                  button(
-                      attrs: attributes! { type="submit" form="edit-expense-form" :disabled=$(pending.get()) },
-                      <span class="contents" :hidden=$(!pending.get())>
-                          icon(data: iconify_icon!("lucide:loader-circle"), attrs: attributes! { class="size-4 animate-spin" })
-                      </span>
-                      "Save changes"
-                  )
-              )
-          )
-      )
-  })
+    dialog(
+        open: $(edit_open.get()),
+        attrs: attrs,
+        dialog_content(
+            attrs: attributes! { class="max-h-[90svh] overflow-y-auto" },
+            dialog_header(
+                dialog_title(
+                    attrs: attributes! { id="edit-expense-title" },
+                    "Edit expense"
+                )
+                dialog_description(
+                    $(edit.read().source_name.to_owned())
+                    " · "
+                    $(edit.read().date.to_owned())
+                )
+            )
+            <form
+                id="edit-expense-form"
+                method="post"
+                enctype="multipart/form-data"
+                action=(href!(update_expense_form))
+                class="space-y-4"
+                @submit=$(|_e: Event| pending.set(true))
+            >
+                <input type="hidden" name="return_to" value=(return_to)>
+                <input type="hidden" name="id" :value=$(edit.get().id)>
+                <input
+                    type="hidden"
+                    name="remove_file"
+                    :value=$(if e_remove_file.get() { "1" } else { "" })
+                >
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div class="space-y-1.5">
+                        label(
+                            attrs: attributes! { for="edit-expense-date" },
+                            "Charge date"
+                        )
+                        input(
+                            attrs: attributes! {
+                                id="edit-expense-date"
+                                name="date"
+                                type="date"
+                                required=""
+                                max=(&today)
+                                :value=$(edit.read().date.to_owned())
+                            }
+                        )
+                    </div>
+                    <div class="space-y-1.5">
+                        label(
+                            attrs: attributes! { for="edit-expense-label" },
+                            "Label "
+                            <span class="font-normal text-muted-foreground">
+                                "(optional)"
+                            </span>
+                        )
+                        input(
+                            attrs: attributes! {
+                                id="edit-expense-label"
+                                name="label"
+                                maxlength="120"
+                                autocomplete="off"
+                                :value=$(edit.read().label.to_owned())
+                            }
+                        )
+                    </div>
+                </div>
+                <div class="space-y-1.5">
+                    label(
+                        attrs: attributes! { for="edit-expense-note" },
+                        "Note "
+                        <span class="font-normal text-muted-foreground">
+                            "(optional)"
+                        </span>
+                    )
+                    textarea(
+                        attrs: attributes! {
+                            id="edit-expense-note"
+                            name="note"
+                            rows="2"
+                            maxlength="2000"
+                            autocomplete="off"
+                            placeholder="Blank clears it"
+                            :value=$(edit.read().note.to_owned())
+                        }
+                    )
+                </div>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div class="space-y-1.5">
+                        label(
+                            attrs: attributes! { for="edit-expense-inr" },
+                            "Final charge (₹)"
+                        )
+                        input(
+                            attrs: attributes! {
+                                id="edit-expense-inr"
+                                name="inr"
+                                inputmode="decimal"
+                                required=""
+                                autocomplete="off"
+                                pattern=(AMOUNT_PATTERN)
+                                title="An amount like 1750 or 1,750.50"
+                                :value=$(edit.read().inr.to_owned())
+                            }
+                        )
+                    </div>
+                    billed_amount_field(
+                        id: "edit-expense-billed",
+                        placeholder: "Blank clears it",
+                        value: expr!(edit.read().billed.to_owned()),
+                        currency: &e_currency
+                    )
+                </div>
+                <div class="space-y-1.5">
+                    label(
+                        attrs: attributes! { for="edit-expense-link" },
+                        "Invoice URL "
+                        <span class="font-normal text-muted-foreground">
+                            "(optional, blank clears it)"
+                        </span>
+                    )
+                    input(
+                        attrs: attributes! {
+                            id="edit-expense-link"
+                            name="invoice_link"
+                            type="url"
+                            inputmode="url"
+                            autocomplete="off"
+                            spellcheck="false"
+                            :value=$(edit.read().invoice_link.to_owned())
+                        }
+                    )
+                </div>
+                <div class="space-y-1.5">
+                    label(
+                        attrs: attributes! { for="edit-expense-file" },
+                        "Invoice file"
+                    )
+                    <div
+                        class="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm"
+                        :hidden=$(if edit.get().has_file {
+                            e_remove_file.get()
+                        } else {
+                            true
+                        })
+                    >
+                        <span class="truncate text-muted-foreground">
+                            $(if edit.read().file_name.is_empty() {
+                                "Attached".to_owned()
+                            } else {
+                                edit.read().file_name.to_owned()
+                            })
+                        </span>
+                        button(
+                            variant: ButtonVariant::Outline,
+                            size: ButtonSize::Sm,
+                            attrs: attributes! {
+                                type="button"
+                                @click=$(|_e: Event| e_remove_file.set(true))
+                            },
+                            "Remove"
+                        )
+                    </div>
+                    <p
+                        class="text-xs text-muted-foreground"
+                        :hidden=$(!e_remove_file.get())
+                    >
+                        "The attached file will be removed on save — or pick a replacement below. "
+                        <button
+                            type="button"
+                            class="underline"
+                            @click=$(|_e: Event| e_remove_file.set(false))
+                        >
+                            "Undo"
+                        </button>
+                    </p>
+                    input(
+                        attrs: attributes! {
+                            id="edit-expense-file"
+                            name="file"
+                            type="file"
+                            accept=(INVOICE_ACCEPT)
+                            class="pl-1.5"
+                        }
+                    )
+                </div>
+            </form>
+            dialog_footer(
+                button(
+                    variant: ButtonVariant::Outline,
+                    attrs: attributes! { type="button" @click=$(|_e: Event| edit_open.set(false)) },
+                    "Cancel"
+                )
+                button(
+                    attrs: attributes! {
+                        type="submit"
+                        form="edit-expense-form"
+                        :disabled=$(pending.get())
+                    },
+                    <span class="contents" :hidden=$(!pending.get())>
+                        icon(
+                            data: iconify_icon!("lucide:loader-circle"),
+                            attrs: attributes! { class="size-4 animate-spin" }
+                        )
+                    </span>
+                    "Save changes"
+                )
+            )
+        )
+    )
+})
 }
 
 /// In-dialog invoice preview: images render directly, PDFs in the browser's
 /// built-in viewer. The file is served by [`invoice_file`].
 #[component]
 async fn invoice_viewer(cx: &Cx, ui: &ExpenseUi) -> Result<impl View> {
-  let ExpenseUi { viewer_open, viewer, .. } = ui.clone();
+  let ExpenseUi {
+    viewer_open,
+    viewer,
+    ..
+  } = ui.clone();
   let mut attrs = close_on_dismiss(cx, "invoice-viewer-dialog", &viewer_open);
   attrs.insert(cx, "aria-labelledby", "invoice-viewer-title");
   Ok(view! {
-      dialog(
-          open: $(viewer_open.get()),
-          attrs: attrs,
-          dialog_content(
-              attrs: attributes! { class="[&]:max-w-3xl" },
-              <div class="flex items-start justify-between gap-4">
-                  dialog_header(
-                      attrs: attributes! { class="min-w-0" },
-                      dialog_title(attrs: attributes! { id="invoice-viewer-title" class="truncate" }, $(viewer.read().title.to_owned()))
-                      dialog_description($(viewer.read().date.to_owned()))
-                  )
-                  button(
-                      variant: ButtonVariant::Ghost,
-                      size: ButtonSize::Icon,
-                      attrs: attributes! { type="button" aria-label="Close" class="-mt-2 -mr-2 [&]:size-8" @click=$(|_e: Event| viewer_open.set(false)) },
-                      icon(data: iconify_icon!("lucide:x"), attrs: attributes! { class="size-4" })
-                  )
-              </div>
-              // Only load the file while the viewer is open.
-              <iframe
-                  title="Invoice PDF"
-                  class="h-[70svh] w-full rounded-xl border"
-                  :hidden=$(if viewer_open.get() { !viewer.get().is_pdf } else { true })
-                  :src=$(if viewer_open.get() {
-                      if viewer.get().is_pdf { ("/expenses/", viewer.get().id, "/invoice") } else { ("about:blank#", 0i64, "") }
-                  } else { ("about:blank#", 0i64, "") })
-              ></iframe>
-              <div
-                  class="grid max-h-[70svh] place-items-center overflow-auto rounded-xl border bg-muted/30 p-2"
-                  :hidden=$(if viewer_open.get() { viewer.get().is_pdf } else { true })
-              >
-                  <img
-                      alt="Invoice"
-                      class="max-h-[68svh] w-auto rounded-lg object-contain"
-                      :src=$(if viewer_open.get() {
-                          if viewer.get().is_pdf { ("about:blank#", 0i64, "") } else { ("/expenses/", viewer.get().id, "/invoice") }
-                      } else { ("about:blank#", 0i64, "") })
-                  >
-              </div>
-          )
-      )
-  })
+    dialog(
+        open: $(viewer_open.get()),
+        attrs: attrs,
+        dialog_content(
+            attrs: attributes! { class="[&]:max-w-3xl" },
+            <div class="flex items-start justify-between gap-4">
+                dialog_header(
+                    attrs: attributes! { class="min-w-0" },
+                    dialog_title(
+                        attrs: attributes! { id="invoice-viewer-title" class="truncate" },
+                        $(viewer.read().title.to_owned())
+                    )
+                    dialog_description($(viewer.read().date.to_owned()))
+                )
+                button(
+                    variant: ButtonVariant::Ghost,
+                    size: ButtonSize::Icon,
+                    attrs: attributes! {
+                        type="button"
+                        aria-label="Close"
+                        class="-mt-2 -mr-2 [&]:size-8"
+                        @click=$(|_e: Event| viewer_open.set(false))
+                    },
+                    icon(
+                        data: iconify_icon!("lucide:x"),
+                        attrs: attributes! { class="size-4" }
+                    )
+                )
+            </div>
+            // Only load the file while the viewer is open.
+            <iframe
+                title="Invoice PDF"
+                class="h-[70svh] w-full rounded-xl border"
+                :hidden=$(if viewer_open.get() { !viewer.get().is_pdf } else { true })
+                :src=$(if viewer_open.get() {
+                    if viewer.get().is_pdf {
+                        ("/expenses/", viewer.get().id, "/invoice")
+                    } else {
+                        ("about:blank#", 0i64, "")
+                    }
+                } else {
+                    ("about:blank#", 0i64, "")
+                })
+            ></iframe>
+            <div
+                class="grid max-h-[70svh] place-items-center overflow-auto rounded-xl border bg-muted/30 p-2"
+                :hidden=$(if viewer_open.get() { viewer.get().is_pdf } else { true })
+            >
+                <img
+                    alt="Invoice"
+                    class="max-h-[68svh] w-auto rounded-lg object-contain"
+                    :src=$(if viewer_open.get() {
+                        if viewer.get().is_pdf {
+                            ("about:blank#", 0i64, "")
+                        } else {
+                            ("/expenses/", viewer.get().id, "/invoice")
+                        }
+                    } else {
+                        ("about:blank#", 0i64, "")
+                    })
+                >
+            </div>
+        )
+    )
+})
 }
 
 // ---------------------------------------------------------------------------
@@ -1588,7 +2029,11 @@ async fn manage_sources_dialog(
   let summary = format!(
     "{total} {}{}. A source with bills can't be deleted or re-keyed — mark it inactive instead.",
     if total == 1 { "source" } else { "sources" },
-    if inactive > 0 { format!(" · {inactive} inactive") } else { String::new() },
+    if inactive > 0 {
+      format!(" · {inactive} inactive")
+    } else {
+      String::new()
+    },
   );
 
   let mut attrs = close_on_dismiss(cx, "manage-sources-dialog", &open);
@@ -1599,355 +2044,514 @@ async fn manage_sources_dialog(
   edit_attrs.insert(cx, "aria-labelledby", "edit-source-title");
 
   Ok(view! {
-      dialog(
-          open: $(open.get()),
-          attrs: attrs,
-          dialog_content(
-              attrs: attributes! { class="h-[min(46rem,90svh)] [&]:max-w-3xl lg:[&]:max-w-5xl xl:[&]:max-w-6xl" },
-              <div class="flex items-start justify-between gap-4">
-                  dialog_header(
-                      dialog_title(attrs: attributes! { id="manage-sources-title" }, "Manage sources")
-                      dialog_description((&summary))
-                  )
-                  button(
-                      variant: ButtonVariant::Ghost,
-                      size: ButtonSize::Icon,
-                      attrs: attributes! { type="button" aria-label="Close" class="-mt-2 -mr-2 [&]:size-8" @click=$(|_e: Event| open.set(false)) },
-                      icon(data: iconify_icon!("lucide:x"), attrs: attributes! { class="size-4" })
-                  )
-              </div>
-              <div class="flex items-center gap-2">
-                  <div class="relative min-w-0 flex-1">
-                      icon(
-                          data: iconify_icon!("lucide:search"),
-                          attrs: attributes! { class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" }
-                      )
-                      input(attrs: attributes! {
-                          class="pl-9"
-                          placeholder="Search by name, key or description…"
-                          autocomplete="off"
-                          aria-label="Search sources"
-                          :value=$(search.get())
-                          @input=$(|e: Event| search.set(e.target.value))
-                      })
-                  </div>
-                  button(
-                      variant: ButtonVariant::Outline,
-                      attrs: attributes! {
-                          type="button"
-                          class="shrink-0"
-                          @click=$(|_e: Event| {
-                              a_key.set("".to_owned());
-                              a_name.set("".to_owned());
-                              a_desc.set("".to_owned());
-                              add_open.set(true);
-                          })
-                      },
-                      icon(data: iconify_icon!("lucide:plus"), attrs: attributes! { class="size-4" })
-                      "Add source"
-                  )
-              </div>
-              <div class="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-1">
-                  if sources.is_empty() {
-                      <div class="flex h-full flex-col items-center justify-center gap-1 text-center text-sm text-muted-foreground">
-                          icon(data: iconify_icon!("lucide:search"), attrs: attributes! { class="mb-1 size-6" })
-                          <p class="font-medium text-foreground">"No sources yet"</p>
-                          <p>"Add a source to start tracking bills."</p>
-                      </div>
-                  } else {
-                      <ul class="filter-list grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                          #[key(info.source.key.clone())]
-                          for info in sources {
-                              let haystack = format!(
-                                  "{} {} {}",
-                                  info.source.name,
-                                  info.source.key,
-                                  info.source.description.as_deref().unwrap_or_default()
-                              ).to_lowercase();
-                              <li
-                                  class=(if info.source.active {
-                                      "flex items-start gap-3 rounded-2xl border bg-card p-3.5"
-                                  } else {
-                                      "flex items-start gap-3 rounded-2xl border bg-card p-3.5 opacity-70"
-                                  })
-                                  :hidden=$(!haystack.contains(query.trim()))
-                              >
-                                  source_admin_card(
-                                      info: info,
-                                      toast: &toast,
-                                      version: &version,
-                                      edit_open: &edit_open,
-                                      editing: &editing,
-                                      fields: (&s_key, &s_name, &s_desc, &s_active),
-                                      delete: (&delete_open, &d_key, &d_name)
-                                  )
-                              </li>
-                          }
-                      </ul>
-                      <div class="filter-empty h-full">
-                          <div class="flex h-full flex-col items-center justify-center gap-1 text-center text-sm text-muted-foreground">
-                              icon(data: iconify_icon!("lucide:search"), attrs: attributes! { class="mb-1 size-6" })
-                              <p class="font-medium text-foreground">"No matching sources"</p>
-                              <p class="max-w-xs break-words">"Nothing matches “" $(search.get().trim().to_owned()) "”."</p>
-                          </div>
-                      </div>
-                  }
-              </div>
-          )
-      )
+    dialog(
+        open: $(open.get()),
+        attrs: attrs,
+        dialog_content(
+            attrs: attributes! {
+                class="h-[min(46rem,90svh)] [&]:max-w-3xl lg:[&]:max-w-5xl xl:[&]:max-w-6xl"
+            },
+            <div class="flex items-start justify-between gap-4">
+                dialog_header(
+                    dialog_title(
+                        attrs: attributes! { id="manage-sources-title" },
+                        "Manage sources"
+                    )
+                    dialog_description((&summary))
+                )
+                button(
+                    variant: ButtonVariant::Ghost,
+                    size: ButtonSize::Icon,
+                    attrs: attributes! {
+                        type="button"
+                        aria-label="Close"
+                        class="-mt-2 -mr-2 [&]:size-8"
+                        @click=$(|_e: Event| open.set(false))
+                    },
+                    icon(
+                        data: iconify_icon!("lucide:x"),
+                        attrs: attributes! { class="size-4" }
+                    )
+                )
+            </div>
+            <div class="flex items-center gap-2">
+                <div class="relative min-w-0 flex-1">
+                    icon(
+                        data: iconify_icon!("lucide:search"),
+                        attrs: attributes! {
+                            class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                        }
+                    )
+                    input(
+                        attrs: attributes! {
+                            class="pl-9"
+                            placeholder="Search by name, key or description…"
+                            autocomplete="off"
+                            aria-label="Search sources"
+                            :value=$(search.get())
+                            @input=$(|e: Event| search.set(e.target.value))
+                        }
+                    )
+                </div>
+                button(
+                    variant: ButtonVariant::Outline,
+                    attrs: attributes! {
+                        type="button"
+                        class="shrink-0"
+                        @click=$(|_e: Event| {
+                            a_key.set("".to_owned());
+                            a_name.set("".to_owned());
+                            a_desc.set("".to_owned());
+                            add_open.set(true);
+                        })
+                    },
+                    icon(
+                        data: iconify_icon!("lucide:plus"),
+                        attrs: attributes! { class="size-4" }
+                    )
+                    "Add source"
+                )
+            </div>
+            <div class="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-1">
+                if sources.is_empty() {
+                    <div
+                        class="flex h-full flex-col items-center justify-center gap-1 text-center text-sm text-muted-foreground"
+                    >
+                        icon(
+                            data: iconify_icon!("lucide:search"),
+                            attrs: attributes! { class="mb-1 size-6" }
+                        )
+                        <p class="font-medium text-foreground">"No sources yet"</p>
+                        <p>"Add a source to start tracking bills."</p>
+                    </div>
+                } else {
+                    <ul
+                        class="filter-list grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+                    >
+                        #[key(info.source.key.clone())]
+                        for info in sources {
+                            let haystack = format!(
+                                "{} {} {}",
+                                info.source.name,
+                                info.source.key,
+                                info.source.description.as_deref().unwrap_or_default(),
+                            ).to_lowercase();
+                            <li
+                                class=(if info.source.active {
+                                    "flex items-start gap-3 rounded-2xl border bg-card p-3.5"
+                                } else {
+                                    "flex items-start gap-3 rounded-2xl border bg-card p-3.5 opacity-70"
+                                })
+                                :hidden=$(!haystack.contains(query.trim()))
+                            >
+                                source_admin_card(
+                                    info: info,
+                                    toast: &toast,
+                                    version: &version,
+                                    edit_open: &edit_open,
+                                    editing: &editing,
+                                    fields: (&s_key, &s_name, &s_desc, &s_active),
+                                    delete: (&delete_open, &d_key, &d_name)
+                                )
+                            </li>
+                        }
+                    </ul>
+                    <div class="filter-empty h-full">
+                        <div
+                            class="flex h-full flex-col items-center justify-center gap-1 text-center text-sm text-muted-foreground"
+                        >
+                            icon(
+                                data: iconify_icon!("lucide:search"),
+                                attrs: attributes! { class="mb-1 size-6" }
+                            )
+                            <p class="font-medium text-foreground">
+                                "No matching sources"
+                            </p>
+                            <p class="max-w-xs break-words">
+                                "Nothing matches “"
+                                $(search.get().trim().to_owned())
+                                "”."
+                            </p>
+                        </div>
+                    </div>
+                }
+            </div>
+        )
+    )
 
-      // ---- Add source ----
-      dialog(
-          open: $(add_open.get()),
-          attrs: add_attrs,
-          dialog_content(
-              attrs: attributes! { class="max-h-[90svh] overflow-y-auto [&]:max-w-md" },
-              dialog_header(
-                  dialog_title(attrs: attributes! { id="add-source-title" }, "Add source")
-                  dialog_description("Track a new vendor or cost bucket for expenses.")
-              )
-              <form
-                  id="add-source-form"
-                  class="space-y-4"
-                  @submit=$(async |e: Event| {
-                      e.prevent_default();
-                      if !a_pending.get() {
-                          a_pending.set(true);
-                          let result = create_source(a_key.get(), a_name.get(), a_desc.get()).await;
-                          a_pending.set(false);
-                          if result.is_ok() {
-                              add_open.set(false);
-                              toast.set(Toast { seq: toast.get().seq + 1, kind: "success".to_owned(), title: "Source added".to_owned(), description: result.unwrap() });
-                              version.increment();
-                          } else {
-                              toast.set(Toast { seq: toast.get().seq + 1, kind: "error".to_owned(), title: "Could not add source".to_owned(), description: result.unwrap_err() });
-                          }
-                      }
-                  })
-              >
-                  <div class="space-y-1.5">
-                      label(attrs: attributes! { for="new-source-key" }, "Source key")
-                      input(attrs: attributes! {
-                          id="new-source-key"
-                          class="font-mono"
-                          maxlength="32"
-                          required=""
-                          pattern="[a-z0-9_\\-]{1,32}"
-                          title="1–32 lowercase letters, digits, - or _"
-                          autocomplete="off"
-                          spellcheck="false"
-                          placeholder="my-vendor"
-                          :value=$(a_key.get())
-                          @input=$(|e: Event| a_key.set(e.target.value))
-                      })
-                      <p class="text-xs text-muted-foreground">
-                          "Lowercase letters, digits, - or _. Used to identify the source; the display name is shown in the UI."
-                      </p>
-                  </div>
-                  <div class="space-y-1.5">
-                      label(attrs: attributes! { for="new-source-name" }, "Display name")
-                      input(attrs: attributes! {
-                          id="new-source-name"
-                          maxlength="64"
-                          required=""
-                          autocomplete="off"
-                          placeholder="My Vendor"
-                          :value=$(a_name.get())
-                          @input=$(|e: Event| a_name.set(e.target.value))
-                      })
-                  </div>
-                  <div class="space-y-1.5">
-                      label(
-                          attrs: attributes! { for="new-source-desc" },
-                          "Description " <span class="font-normal text-muted-foreground">"(optional)"</span>
-                      )
-                      input(attrs: attributes! {
-                          id="new-source-desc"
-                          maxlength="2000"
-                          autocomplete="off"
-                          placeholder="What is this for?"
-                          :value=$(a_desc.get())
-                          @input=$(|e: Event| a_desc.set(e.target.value))
-                      })
-                  </div>
-              </form>
-              dialog_footer(
-                  button(
-                      variant: ButtonVariant::Outline,
-                      attrs: attributes! { type="button" @click=$(|_e: Event| add_open.set(false)) },
-                      "Cancel"
-                  )
-                  button(
-                      attrs: attributes! { type="submit" form="add-source-form" :disabled=$(a_pending.get()) },
-                      icon(data: iconify_icon!("lucide:plus"), attrs: attributes! { class="size-4" })
-                      "Add source"
-                  )
-              )
-          )
-      )
+    // ---- Add source ----
+    dialog(
+        open: $(add_open.get()),
+        attrs: add_attrs,
+        dialog_content(
+            attrs: attributes! { class="max-h-[90svh] overflow-y-auto [&]:max-w-md" },
+            dialog_header(
+                dialog_title(attrs: attributes! { id="add-source-title" }, "Add source")
+                dialog_description("Track a new vendor or cost bucket for expenses.")
+            )
+            <form
+                id="add-source-form"
+                class="space-y-4"
+                @submit=$(async |e: Event| {
+                    e.prevent_default();
+                    if !a_pending.get() {
+                        a_pending.set(true);
+                        let result = create_source(
+                            a_key.get(),
+                            a_name.get(),
+                            a_desc.get(),
+                        ).await;
+                        a_pending.set(false);
+                        if result.is_ok() {
+                            add_open.set(false);
+                            toast.set(
+                                Toast {
+                                    seq: toast.get().seq + 1,
+                                    kind: "success".to_owned(),
+                                    title: "Source added".to_owned(),
+                                    description: result.unwrap(),
+                                },
+                            );
+                            version.increment();
+                        } else {
+                            toast.set(
+                                Toast {
+                                    seq: toast.get().seq + 1,
+                                    kind: "error".to_owned(),
+                                    title: "Could not add source".to_owned(),
+                                    description: result.unwrap_err(),
+                                },
+                            );
+                        }
+                    }
+                })
+            >
+                <div class="space-y-1.5">
+                    label(attrs: attributes! { for="new-source-key" }, "Source key")
+                    input(
+                        attrs: attributes! {
+                            id="new-source-key"
+                            class="font-mono"
+                            maxlength="32"
+                            required=""
+                            pattern="[a-z0-9_\\-]{1,32}"
+                            title="1–32 lowercase letters, digits, - or _"
+                            autocomplete="off"
+                            spellcheck="false"
+                            placeholder="my-vendor"
+                            :value=$(a_key.get())
+                            @input=$(|e: Event| a_key.set(e.target.value))
+                        }
+                    )
+                    <p class="text-xs text-muted-foreground">
+                        "Lowercase letters, digits, - or _. Used to identify the source; the display name is shown in the UI."
+                    </p>
+                </div>
+                <div class="space-y-1.5">
+                    label(attrs: attributes! { for="new-source-name" }, "Display name")
+                    input(
+                        attrs: attributes! {
+                            id="new-source-name"
+                            maxlength="64"
+                            required=""
+                            autocomplete="off"
+                            placeholder="My Vendor"
+                            :value=$(a_name.get())
+                            @input=$(|e: Event| a_name.set(e.target.value))
+                        }
+                    )
+                </div>
+                <div class="space-y-1.5">
+                    label(
+                        attrs: attributes! { for="new-source-desc" },
+                        "Description "
+                        <span class="font-normal text-muted-foreground">
+                            "(optional)"
+                        </span>
+                    )
+                    input(
+                        attrs: attributes! {
+                            id="new-source-desc"
+                            maxlength="2000"
+                            autocomplete="off"
+                            placeholder="What is this for?"
+                            :value=$(a_desc.get())
+                            @input=$(|e: Event| a_desc.set(e.target.value))
+                        }
+                    )
+                </div>
+            </form>
+            dialog_footer(
+                button(
+                    variant: ButtonVariant::Outline,
+                    attrs: attributes! { type="button" @click=$(|_e: Event| add_open.set(false)) },
+                    "Cancel"
+                )
+                button(
+                    attrs: attributes! {
+                        type="submit"
+                        form="add-source-form"
+                        :disabled=$(a_pending.get())
+                    },
+                    icon(
+                        data: iconify_icon!("lucide:plus"),
+                        attrs: attributes! { class="size-4" }
+                    )
+                    "Add source"
+                )
+            )
+        )
+    )
 
-      // ---- Edit source ----
-      dialog(
-          open: $(edit_open.get()),
-          attrs: edit_attrs,
-          dialog_content(
-              attrs: attributes! { class="max-h-[90svh] overflow-y-auto [&]:max-w-md" },
-              dialog_header(
-                  dialog_title(attrs: attributes! { id="edit-source-title" }, "Edit source")
-                  dialog_description(attrs: attributes! { class="line-clamp-2 break-words" }, $(editing.read().name.to_owned()))
-              )
-              <form
-                  id="edit-source-form"
-                  class="space-y-4"
-                  @submit=$(async |e: Event| {
-                      e.prevent_default();
-                      if !s_pending.get() {
-                          s_pending.set(true);
-                          let result = update_source(editing.read().old_key.to_owned(), s_key.get(), s_name.get(), s_desc.get(), s_active.get()).await;
-                          s_pending.set(false);
-                          if result.is_ok() {
-                              edit_open.set(false);
-                              toast.set(Toast { seq: toast.get().seq + 1, kind: "success".to_owned(), title: "Source updated".to_owned(), description: result.unwrap() });
-                              version.increment();
-                          } else {
-                              toast.set(Toast { seq: toast.get().seq + 1, kind: "error".to_owned(), title: "Could not update source".to_owned(), description: result.unwrap_err() });
-                          }
-                      }
-                  })
-              >
-                  <div class="space-y-1.5">
-                      label(
-                          attrs: attributes! { for="edit-source-key" class="gap-1.5" },
-                          "Source key"
-                          <span class="contents" :hidden=$(editing.get().count == 0i64)>
-                              icon(data: iconify_icon!("lucide:lock"), attrs: attributes! { class="size-3 text-muted-foreground" })
-                          </span>
-                      )
-                      input(attrs: attributes! {
-                          id="edit-source-key"
-                          class="font-mono"
-                          maxlength="32"
-                          required=""
-                          pattern="[a-z0-9_\\-]{1,32}"
-                          title="1–32 lowercase letters, digits, - or _"
-                          autocomplete="off"
-                          spellcheck="false"
-                          :disabled=$(editing.get().count > 0i64)
-                          :value=$(s_key.get())
-                          @input=$(|e: Event| s_key.set(e.target.value))
-                      })
-                      <p class="text-xs text-muted-foreground" :hidden=$(editing.get().count > 0i64)>
-                          "No bills yet, so the key can still be changed."
-                      </p>
-                      <p class="text-xs text-muted-foreground" :hidden=$(editing.get().count == 0i64)>
-                          "Locked — " $(editing.get().count)
-                          $(if editing.get().count == 1i64 { " bill uses" } else { " bills use" })
-                          " this source."
-                      </p>
-                  </div>
-                  <div class="space-y-1.5">
-                      label(attrs: attributes! { for="edit-source-name" }, "Display name")
-                      input(attrs: attributes! {
-                          id="edit-source-name"
-                          maxlength="64"
-                          required=""
-                          autocomplete="off"
-                          :value=$(s_name.get())
-                          @input=$(|e: Event| s_name.set(e.target.value))
-                      })
-                  </div>
-                  <div class="space-y-1.5">
-                      label(
-                          attrs: attributes! { for="edit-source-desc" },
-                          "Description " <span class="font-normal text-muted-foreground">"(optional)"</span>
-                      )
-                      textarea(attrs: attributes! {
-                          id="edit-source-desc"
-                          rows="3"
-                          maxlength="2000"
-                          autocomplete="off"
-                          placeholder="What is this for?"
-                          :value=$(s_desc.get())
-                          @input=$(|e: Event| s_desc.set(e.target.value))
-                      })
-                  </div>
-                  <label class="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border px-3.5 py-3">
-                      <span class="min-w-0">
-                          <span class="block text-sm font-medium">"Active"</span>
-                          <span class="block text-xs text-muted-foreground">
-                              "Inactive sources are tucked away in All and Unbilled, and can't take new bills."
-                          </span>
-                      </span>
-                      switch(attrs: attributes! {
-                          :checked=$(s_active.get())
-                          @change=$(|e: Event| s_active.set(e.target.checked))
-                      })
-                  </label>
-              </form>
-              dialog_footer(
-                  button(
-                      variant: ButtonVariant::Outline,
-                      attrs: attributes! { type="button" @click=$(|_e: Event| edit_open.set(false)) },
-                      "Cancel"
-                  )
-                  button(
-                      attrs: attributes! { type="submit" form="edit-source-form" :disabled=$(s_pending.get()) },
-                      icon(data: iconify_icon!("lucide:check"), attrs: attributes! { class="size-4" })
-                      "Save changes"
-                  )
-              )
-          )
-      )
+    // ---- Edit source ----
+    dialog(
+        open: $(edit_open.get()),
+        attrs: edit_attrs,
+        dialog_content(
+            attrs: attributes! { class="max-h-[90svh] overflow-y-auto [&]:max-w-md" },
+            dialog_header(
+                dialog_title(
+                    attrs: attributes! { id="edit-source-title" },
+                    "Edit source"
+                )
+                dialog_description(
+                    attrs: attributes! { class="line-clamp-2 break-words" },
+                    $(editing.read().name.to_owned())
+                )
+            )
+            <form
+                id="edit-source-form"
+                class="space-y-4"
+                @submit=$(async |e: Event| {
+                    e.prevent_default();
+                    if !s_pending.get() {
+                        s_pending.set(true);
+                        let result = update_source(
+                            editing.read().old_key.to_owned(),
+                            s_key.get(),
+                            s_name.get(),
+                            s_desc.get(),
+                            s_active.get(),
+                        ).await;
+                        s_pending.set(false);
+                        if result.is_ok() {
+                            edit_open.set(false);
+                            toast.set(
+                                Toast {
+                                    seq: toast.get().seq + 1,
+                                    kind: "success".to_owned(),
+                                    title: "Source updated".to_owned(),
+                                    description: result.unwrap(),
+                                },
+                            );
+                            version.increment();
+                        } else {
+                            toast.set(
+                                Toast {
+                                    seq: toast.get().seq + 1,
+                                    kind: "error".to_owned(),
+                                    title: "Could not update source".to_owned(),
+                                    description: result.unwrap_err(),
+                                },
+                            );
+                        }
+                    }
+                })
+            >
+                <div class="space-y-1.5">
+                    label(
+                        attrs: attributes! { for="edit-source-key" class="gap-1.5" },
+                        "Source key"
+                        <span class="contents" :hidden=$(editing.get().count == 0i64)>
+                            icon(
+                                data: iconify_icon!("lucide:lock"),
+                                attrs: attributes! { class="size-3 text-muted-foreground" }
+                            )
+                        </span>
+                    )
+                    input(
+                        attrs: attributes! {
+                            id="edit-source-key"
+                            class="font-mono"
+                            maxlength="32"
+                            required=""
+                            pattern="[a-z0-9_\\-]{1,32}"
+                            title="1–32 lowercase letters, digits, - or _"
+                            autocomplete="off"
+                            spellcheck="false"
+                            :disabled=$(editing.get().count > 0i64)
+                            :value=$(s_key.get())
+                            @input=$(|e: Event| s_key.set(e.target.value))
+                        }
+                    )
+                    <p
+                        class="text-xs text-muted-foreground"
+                        :hidden=$(editing.get().count > 0i64)
+                    >
+                        "No bills yet, so the key can still be changed."
+                    </p>
+                    <p
+                        class="text-xs text-muted-foreground"
+                        :hidden=$(editing.get().count == 0i64)
+                    >
+                        "Locked — "
+                        $(editing.get().count)
+                        $(if editing.get().count == 1i64 {
+                            " bill uses"
+                        } else {
+                            " bills use"
+                        })
+                        " this source."
+                    </p>
+                </div>
+                <div class="space-y-1.5">
+                    label(attrs: attributes! { for="edit-source-name" }, "Display name")
+                    input(
+                        attrs: attributes! {
+                            id="edit-source-name"
+                            maxlength="64"
+                            required=""
+                            autocomplete="off"
+                            :value=$(s_name.get())
+                            @input=$(|e: Event| s_name.set(e.target.value))
+                        }
+                    )
+                </div>
+                <div class="space-y-1.5">
+                    label(
+                        attrs: attributes! { for="edit-source-desc" },
+                        "Description "
+                        <span class="font-normal text-muted-foreground">
+                            "(optional)"
+                        </span>
+                    )
+                    textarea(
+                        attrs: attributes! {
+                            id="edit-source-desc"
+                            rows="3"
+                            maxlength="2000"
+                            autocomplete="off"
+                            placeholder="What is this for?"
+                            :value=$(s_desc.get())
+                            @input=$(|e: Event| s_desc.set(e.target.value))
+                        }
+                    )
+                </div>
+                <label
+                    class="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border px-3.5 py-3"
+                >
+                    <span class="min-w-0">
+                        <span class="block text-sm font-medium">"Active"</span>
+                        <span class="block text-xs text-muted-foreground">
+                            "Inactive sources are tucked away in All and Unbilled, and can't take new bills."
+                        </span>
+                    </span>
+                    switch(
+                        attrs: attributes! {
+                            :checked=$(s_active.get())
+                            @change=$(|e: Event| s_active.set(e.target.checked))
+                        }
+                    )
+                </label>
+            </form>
+            dialog_footer(
+                button(
+                    variant: ButtonVariant::Outline,
+                    attrs: attributes! { type="button" @click=$(|_e: Event| edit_open.set(false)) },
+                    "Cancel"
+                )
+                button(
+                    attrs: attributes! {
+                        type="submit"
+                        form="edit-source-form"
+                        :disabled=$(s_pending.get())
+                    },
+                    icon(
+                        data: iconify_icon!("lucide:check"),
+                        attrs: attributes! { class="size-4" }
+                    )
+                    "Save changes"
+                )
+            )
+        )
+    )
 
-      // ---- Delete source ----
-      dialog(
-          open: $(delete_open.get()),
-          attrs: attributes! {
-              id="delete-source-dialog"
-              role="alertdialog"
-              aria-labelledby="delete-source-title"
-              @keydown=$(|e: Event| if e.key == "Escape" { if !d_pending.get() { delete_open.set(false); } })
-          },
-          dialog_content(
-              dialog_header(
-                  dialog_title(attrs: attributes! { id="delete-source-title" }, "Delete this source?")
-                  dialog_description(
-                      <span class="font-medium break-words text-foreground">$(d_name.get())</span>
-                      " will be removed for good and its key "
-                      <span class="font-mono text-foreground">$(d_key.get())</span>
-                      " becomes free to reuse. This can't be undone."
-                  )
-              )
-              dialog_footer(
-                  button(
-                      variant: ButtonVariant::Outline,
-                      attrs: attributes! { type="button" :disabled=$(d_pending.get()) @click=$(|_e: Event| delete_open.set(false)) },
-                      "Cancel"
-                  )
-                  button(
-                      variant: ButtonVariant::Destructive,
-                      attrs: attributes! {
-                          type="button"
-                          :disabled=$(d_pending.get())
-                          @click=$(async |_e: Event| {
-                              d_pending.set(true);
-                              let result = delete_source(d_key.get()).await;
-                              d_pending.set(false);
-                              if result.is_ok() {
-                                  delete_open.set(false);
-                                  toast.set(Toast { seq: toast.get().seq + 1, kind: "success".to_owned(), title: "Source deleted".to_owned(), description: result.unwrap() });
-                                  version.increment();
-                              } else {
-                                  toast.set(Toast { seq: toast.get().seq + 1, kind: "error".to_owned(), title: "Could not delete source".to_owned(), description: result.unwrap_err() });
-                              }
-                          })
-                      },
-                      "Delete"
-                  )
-              )
-          )
-      )
-  })
+    // ---- Delete source ----
+    dialog(
+        open: $(delete_open.get()),
+        attrs: attributes! {
+            id="delete-source-dialog"
+            role="alertdialog"
+            aria-labelledby="delete-source-title"
+            @keydown=$(|e: Event| if e.key == "Escape" {
+                if !d_pending.get() {
+                    delete_open.set(false);
+                }
+            })
+        },
+        dialog_content(
+            dialog_header(
+                dialog_title(
+                    attrs: attributes! { id="delete-source-title" },
+                    "Delete this source?"
+                )
+                dialog_description(
+                    <span class="font-medium break-words text-foreground">
+                        $(d_name.get())
+                    </span>
+                    " will be removed for good and its key "
+                    <span class="font-mono text-foreground">$(d_key.get())</span>
+                    " becomes free to reuse. This can't be undone."
+                )
+            )
+            dialog_footer(
+                button(
+                    variant: ButtonVariant::Outline,
+                    attrs: attributes! {
+                        type="button"
+                        :disabled=$(d_pending.get())
+                        @click=$(|_e: Event| delete_open.set(false))
+                    },
+                    "Cancel"
+                )
+                button(
+                    variant: ButtonVariant::Destructive,
+                    attrs: attributes! {
+                        type="button"
+                        :disabled=$(d_pending.get())
+                        @click=$(async |_e: Event| {
+                            d_pending.set(true);
+                            let result = delete_source(d_key.get()).await;
+                            d_pending.set(false);
+                            if result.is_ok() {
+                                delete_open.set(false);
+                                toast.set(
+                                    Toast {
+                                        seq: toast.get().seq + 1,
+                                        kind: "success".to_owned(),
+                                        title: "Source deleted".to_owned(),
+                                        description: result.unwrap(),
+                                    },
+                                );
+                                version.increment();
+                            } else {
+                                toast.set(
+                                    Toast {
+                                        seq: toast.get().seq + 1,
+                                        kind: "error".to_owned(),
+                                        title: "Could not delete source".to_owned(),
+                                        description: result.unwrap_err(),
+                                    },
+                                );
+                            }
+                        })
+                    },
+                    "Delete"
+                )
+            )
+        )
+    )
+})
 }
 
 /// One source tile in "Manage sources", with its actions menu.
@@ -1967,8 +2571,12 @@ async fn source_admin_card(
   ),
   delete: (&Signal<bool>, &Signal<String>, &Signal<String>),
 ) -> Result<impl View> {
-  let (toast, version, edit_open, editing) =
-    (toast.clone(), version.clone(), edit_open.clone(), editing.clone());
+  let (toast, version, edit_open, editing) = (
+    toast.clone(),
+    version.clone(),
+    edit_open.clone(),
+    editing.clone(),
+  );
   let (s_key, s_name, s_desc, s_active) = (
     fields.0.clone(),
     fields.1.clone(),
@@ -1986,96 +2594,137 @@ async fn source_admin_card(
   let menu = element_id(cx);
 
   Ok(view! {
-      source_icon(source_key: &source.key)
-      <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-1.5">
-              <p class="min-w-0 truncate text-sm font-semibold">(&source.name)</p>
-              if !source.active {
-                  badge(variant: BadgeVariant::Outline, attrs: attributes! { class="shrink-0" }, "Inactive")
-              }
-          </div>
-          <p class="truncate font-mono text-[11px] text-muted-foreground">(&source.key)</p>
-          <p class="mt-1.5 line-clamp-2 text-xs break-words text-muted-foreground">
-              (source.description.as_deref().filter(|d| !d.is_empty()).unwrap_or("No description"))
-          </p>
-          <p class="mt-2 text-[11px] text-muted-foreground tabular-nums">
-              (if in_use { format!("{count} {}", if count == 1 { "bill" } else { "bills" }) } else { "No bills".to_owned() })
-          </p>
-      </div>
-      dropdown_menu(
-          dropdown_menu_trigger(
-              target: &menu,
-              attrs: attributes! {
-                  aria-label=(format!("Actions for {}", source.name))
-                  class=(class!(button_variants(ButtonVariant::Ghost, ButtonSize::Icon), "-mt-1 -mr-1.5 [&]:size-8"))
-              },
-              icon(data: iconify_icon!("lucide:ellipsis-vertical"), attrs: attributes! { class="size-4" })
-          )
-          dropdown_menu_content(
-              id: &menu,
-              align: FloatingAlign::End,
-              attrs: attributes! { class="w-52" },
-              dropdown_menu_item(
-                  close: Some(menu.as_str()),
-                  attrs: attributes! {
-                      @click=$(|_e: Event| {
-                          editing.set(SourceDraft { old_key: key.clone(), name: name.clone(), count: count });
-                          s_key.set(key.clone());
-                          s_name.set(name.clone());
-                          s_desc.set(description.clone());
-                          s_active.set(active);
-                          edit_open.set(true);
-                      })
-                  },
-                  icon(data: iconify_icon!("lucide:pencil"))
-                  "Edit"
-              )
-              dropdown_menu_item(
-                  close: Some(menu.as_str()),
-                  attrs: attributes! {
-                      @click=$(async |_e: Event| {
-                          let result = set_source_active(key.clone(), !active).await;
-                          if result.is_ok() {
-                              let name = result.unwrap();
-                              toast.set(Toast {
-                                  seq: toast.get().seq + 1,
-                                  kind: "success".to_owned(),
-                                  title: if active { "Source marked inactive".to_owned() } else { "Source marked active".to_owned() },
-                                  description: name,
-                              });
-                              version.increment();
-                          } else {
-                              toast.set(Toast { seq: toast.get().seq + 1, kind: "error".to_owned(), title: "Could not update source".to_owned(), description: result.unwrap_err() });
-                          }
-                      })
-                  },
-                  if active {
-                      icon(data: iconify_icon!("lucide:eye-off"))
-                      "Mark inactive"
-                  } else {
-                      icon(data: iconify_icon!("lucide:eye"))
-                      "Mark active"
-                  }
-              )
-              dropdown_menu_separator()
-              dropdown_menu_item(
-                  close: Some(menu.as_str()),
-                  attrs: attributes! {
-                      class="text-destructive"
-                      disabled=(in_use)
-                      @click=$(|_e: Event| {
-                          d_key.set(key.clone());
-                          d_name.set(name.clone());
-                          delete_open.set(true);
-                      })
-                  },
-                  icon(data: iconify_icon!("lucide:trash-2"))
-                  "Delete"
-                  if in_use {
-                      <span class="ml-auto text-xs text-muted-foreground">"has bills"</span>
-                  }
-              )
-          )
-      )
-  })
+    source_icon(source_key: &source.key)
+    <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-1.5">
+            <p class="min-w-0 truncate text-sm font-semibold">(&source.name)</p>
+            if !source.active {
+                badge(
+                    variant: BadgeVariant::Outline,
+                    attrs: attributes! { class="shrink-0" },
+                    "Inactive"
+                )
+            }
+        </div>
+        <p class="truncate font-mono text-[11px] text-muted-foreground">
+            (&source.key)
+        </p>
+        <p class="mt-1.5 line-clamp-2 text-xs break-words text-muted-foreground">
+            (source
+                .description
+                .as_deref()
+                .filter(|d| !d.is_empty())
+                .unwrap_or("No description"))
+        </p>
+        <p class="mt-2 text-[11px] text-muted-foreground tabular-nums">
+            (if in_use {
+                format!("{count} {}", if count == 1 { "bill" } else { "bills" })
+            } else {
+                "No bills".to_owned()
+            })
+        </p>
+    </div>
+    dropdown_menu(
+        dropdown_menu_trigger(
+            target: &menu,
+            attrs: attributes! {
+                aria-label=(format!("Actions for {}", source.name))
+                class=(class!(
+                    button_variants(ButtonVariant::Ghost, ButtonSize::Icon),
+                    "-mt-1 -mr-1.5 [&]:size-8",
+                ))
+            },
+            icon(
+                data: iconify_icon!("lucide:ellipsis-vertical"),
+                attrs: attributes! { class="size-4" }
+            )
+        )
+        dropdown_menu_content(
+            id: &menu,
+            align: FloatingAlign::End,
+            attrs: attributes! { class="w-52" },
+            dropdown_menu_item(
+                close: Some(menu.as_str()),
+                attrs: attributes! {
+                    @click=$(|_e: Event| {
+                        editing.set(
+                            SourceDraft {
+                                old_key: key.clone(),
+                                name: name.clone(),
+                                count: count,
+                            },
+                        );
+                        s_key.set(key.clone());
+                        s_name.set(name.clone());
+                        s_desc.set(description.clone());
+                        s_active.set(active);
+                        edit_open.set(true);
+                    })
+                },
+                icon(data: iconify_icon!("lucide:pencil"))
+                "Edit"
+            )
+            dropdown_menu_item(
+                close: Some(menu.as_str()),
+                attrs: attributes! {
+                    @click=$(async |_e: Event| {
+                        let result = set_source_active(key.clone(), !active).await;
+                        if result.is_ok() {
+                            let name = result.unwrap();
+                            toast.set(
+                                Toast {
+                                    seq: toast.get().seq + 1,
+                                    kind: "success".to_owned(),
+                                    title: if active {
+                                        "Source marked inactive".to_owned()
+                                    } else {
+                                        "Source marked active".to_owned()
+                                    },
+                                    description: name,
+                                },
+                            );
+                            version.increment();
+                        } else {
+                            toast.set(
+                                Toast {
+                                    seq: toast.get().seq + 1,
+                                    kind: "error".to_owned(),
+                                    title: "Could not update source".to_owned(),
+                                    description: result.unwrap_err(),
+                                },
+                            );
+                        }
+                    })
+                },
+                if active {
+                    icon(data: iconify_icon!("lucide:eye-off"))
+                    "Mark inactive"
+                } else {
+                    icon(data: iconify_icon!("lucide:eye"))
+                    "Mark active"
+                }
+            )
+            dropdown_menu_separator()
+            dropdown_menu_item(
+                close: Some(menu.as_str()),
+                attrs: attributes! {
+                    class="text-destructive"
+                    disabled=(in_use)
+                    @click=$(|_e: Event| {
+                        d_key.set(key.clone());
+                        d_name.set(name.clone());
+                        delete_open.set(true);
+                    })
+                },
+                icon(data: iconify_icon!("lucide:trash-2"))
+                "Delete"
+                if in_use {
+                    <span class="ml-auto text-xs text-muted-foreground">
+                        "has bills"
+                    </span>
+                }
+            )
+        )
+    )
+})
 }

@@ -128,37 +128,40 @@ fn not_found_page<'a>(cx: &'a Cx, body: Body, next: Next<'a>) -> LayerFuture<'a>
 async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
   let theme = theme(cx);
   Ok(view! {
-      <!DOCTYPE html>
-      <html lang="en" class=(theme.html_class()) style=(theme.color_scheme())>
-          <head>
-              <meta charset="utf-8">
-              <meta name="viewport" content="width=device-width, initial-scale=1">
-              <meta name="robots" content="noindex">
-              <title>"Links"</title>
-              <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-              <link rel="stylesheet" href=(tailwind::stylesheet!())>
-              topcoat::runtime::script()
-              topcoat::dev::script()
-          </head>
-          <body
-              // `/` focuses the page's search box (unless already typing).
-              @keydown=$(|e: Event| {
-                  if e.key == "/" {
-                      if !e.ctrl_key {
-                          if !e.meta_key {
-                              if !e.alt_key {
-                                  // `${e}` wraps the DOM event in `.inner`.
-                                  let _js = raw!("(() => { const ev = ${e}.inner; if (ev.target?.closest?.('input, textarea, select, [contenteditable=\"true\"], dialog[open]')) return; const s = document.querySelector('[data-search]'); if (s) { ev.preventDefault(); s.focus(); } })()", ());
-                              }
-                          }
-                      }
-                  }
-              })
-          >
-              (slot)
-          </body>
-      </html>
-  })
+    <!DOCTYPE html>
+    <html lang="en" class=(theme.html_class()) style=(theme.color_scheme())>
+        <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <meta name="robots" content="noindex">
+            <title>"Links"</title>
+            <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+            <link rel="stylesheet" href=(tailwind::stylesheet!())>
+            topcoat::runtime::script()
+            topcoat::dev::script()
+        </head>
+        <body
+            @keydown=$(|e: Event| {
+                // `/` focuses the page's search box (unless already typing).
+                if e.key == "/" {
+                    if !e.ctrl_key {
+                        if !e.meta_key {
+                            if !e.alt_key {
+                                // `${e}` wraps the DOM event in `.inner`.
+                                let _js = raw!(
+                                    "(() => { const ev = ${e}.inner; if (ev.target?.closest?.('input, textarea, select, [contenteditable=\"true\"], dialog[open]')) return; const s = document.querySelector('[data-search]'); if (s) { ev.preventDefault(); s.focus(); } })()",
+                                    (),
+                                );
+                            }
+                        }
+                    }
+                }
+            })
+        >
+            (slot)
+        </body>
+    </html>
+})
 }
 
 /// Who is looking at an admin page.
@@ -204,13 +207,15 @@ pub async fn page_shell(
   child: topcoat::view::Child<'_>,
 ) -> Result<impl View> {
   Ok(view! {
-      <div class="flex min-h-svh flex-col">
-          app_header(user: user, section: section)
-          <main class=(topcoat::view::class!("mx-auto w-full flex-1 px-4 py-8 sm:py-12", width))>
-              (child)
-          </main>
-      </div>
-  })
+    <div class="flex min-h-svh flex-col">
+        app_header(user: user, section: section)
+        <main
+            class=(topcoat::view::class!("mx-auto w-full flex-1 px-4 py-8 sm:py-12", width))
+        >
+            (child)
+        </main>
+    </div>
+})
 }
 
 #[page]
@@ -224,15 +229,21 @@ pub async fn home(cx: &Cx) -> Result<impl View> {
   };
 
   Ok(view! {
-      page_shell(
-          user: user,
-          section: Section::Links,
-          match gate {
-              Gate::SignedOut => { sign_in_card() }
-              Gate::NoAccess(user) => { no_access(user: user) }
-              Gate::Admin(_) => { links_section(toast: &toast) }
-          }
-      )
-      toaster(toast: &toast)
-  })
+    page_shell(
+        user: user,
+        section: Section::Links,
+        match gate {
+            Gate::SignedOut => {
+                sign_in_card()
+            }
+            Gate::NoAccess(user) => {
+                no_access(user: user)
+            }
+            Gate::Admin(_) => {
+                links_section(toast: &toast)
+            }
+        }
+    )
+    toaster(toast: &toast)
+})
 }

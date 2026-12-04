@@ -41,29 +41,34 @@ pub async fn copy_button(
   let text = text.to_owned();
 
   Ok(view! {
-      tooltip(
-          button(
-              variant: variant,
-              size: ButtonSize::Icon,
-              attrs: attributes! {
-                  type="button"
-                  class=(size_class)
-                  aria-label=(&label)
-                  @click=$(|_e: Event| {
-                      let _js = raw!("navigator.clipboard?.writeText(${text})", ());
-                      copied.set(true);
-                  })
-                  @mouseleave=$(|_e: Event| copied.set(false))
-                  @blur=$(|_e: Event| copied.set(false))
-              },
-              <span class="contents" :hidden=$(copied.get())>
-                  icon(data: iconify_icon!("lucide:copy"))
-              </span>
-              <span class="contents text-emerald-600 dark:text-emerald-400" :hidden=$(!copied.get())>
-                  icon(data: iconify_icon!("lucide:check"))
-              </span>
-          )
-          tooltip_content($(if copied.get() { "Copied!".to_owned() } else { label.clone() }))
-      )
-  })
+    tooltip(
+        button(
+            variant: variant,
+            size: ButtonSize::Icon,
+            attrs: attributes! {
+                type="button"
+                class=(size_class)
+                aria-label=(&label)
+                @click=$(|_e: Event| {
+                    let _js = raw!("navigator.clipboard?.writeText(${text})", ());
+                    copied.set(true);
+                })
+                @mouseleave=$(|_e: Event| copied.set(false))
+                @blur=$(|_e: Event| copied.set(false))
+            },
+            <span class="contents" :hidden=$(copied.get())>
+                icon(data: iconify_icon!("lucide:copy"))
+            </span>
+            <span
+                class="contents text-emerald-600 dark:text-emerald-400"
+                :hidden=$(!copied.get())
+            >
+                icon(data: iconify_icon!("lucide:check"))
+            </span>
+        )
+        tooltip_content(
+            $(if copied.get() { "Copied!".to_owned() } else { label.clone() })
+        )
+    )
+})
 }

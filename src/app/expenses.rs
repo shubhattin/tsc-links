@@ -30,7 +30,10 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
   };
   let month = raw_month.as_deref().and_then(Month::parse);
   let filter = raw_filter.as_deref().and_then(Filter::parse);
-  let (month, filter) = (month.unwrap_or_else(Month::current), filter.unwrap_or_default());
+  let (month, filter) = (
+    month.unwrap_or_else(Month::current),
+    filter.unwrap_or_default(),
+  );
   // Canonical URL: drop invalid or default params, normalize `MM-YYYY`.
   let canonical = expenses_url(month, filter);
   let requested = topcoat::router::request::uri(cx)
@@ -49,16 +52,22 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
   };
 
   Ok(view! {
-      page_shell(
-          user: user,
-          section: Section::Expenses,
-          width: "max-w-6xl sm:px-6 lg:px-8",
-          match gate {
-              Gate::SignedOut => { <div class="mx-auto max-w-md">sign_in_card()</div> }
-              Gate::NoAccess(user) => { <div class="mx-auto max-w-md">no_access(user: user)</div> }
-              Gate::Admin(_) => { expenses_section(month: month, filter: filter, toast: &toast) }
-          }
-      )
-      toaster(toast: &toast)
-  })
+    page_shell(
+        user: user,
+        section: Section::Expenses,
+        width: "max-w-6xl sm:px-6 lg:px-8",
+        match gate {
+            Gate::SignedOut => {
+                <div class="mx-auto max-w-md">sign_in_card()</div>
+            }
+            Gate::NoAccess(user) => {
+                <div class="mx-auto max-w-md">no_access(user: user)</div>
+            }
+            Gate::Admin(_) => {
+                expenses_section(month: month, filter: filter, toast: &toast)
+            }
+        }
+    )
+    toaster(toast: &toast)
+})
 }

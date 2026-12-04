@@ -34,7 +34,10 @@ pub fn set(cx: &Cx, kind: &str, title: &str, description: &str) {
     title: title.to_owned(),
     description: description.to_owned(),
   };
-  if let Err(e) = cookie_store::<Flash, _>(jar(cx), COOKIE).set(flash).commit() {
+  if let Err(e) = cookie_store::<Flash, _>(jar(cx), COOKIE)
+    .set(flash)
+    .commit()
+  {
     eprintln!("could not store flash message: {e}");
   }
 }
