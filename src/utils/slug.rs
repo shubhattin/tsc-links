@@ -2,7 +2,7 @@
 //!
 //! Slugs are case-sensitive, 1–64 chars of `[A-Za-z0-9_-]`. They never contain
 //! a `.` or `/`, so they can't shadow static files (`/favicon.ico`,
-//! `/robots.txt`) or nested paths (`/_app/…`). Generated slugs are short
+//! `/robots.txt`) or nested paths (`/_topcoat/…`, `/auth/sign-in`). Generated slugs are short
 //! alphanumeric nanoids (no `-`/`_`, so they read cleanly in a URL).
 
 use nanoid::nanoid;
@@ -19,9 +19,10 @@ const ALPHABET: [char; 62] = [
   'V', 'W', 'X', 'Y', 'Z',
 ];
 
-/// Path segments owned by the app itself (compared case-insensitively).
-/// `expenses` is a SvelteKit page (`/expenses`), not a short link.
-const RESERVED: &[&str] = &["api", "_app", "expenses"];
+/// Path segments owned by the app itself (compared case-insensitively):
+/// pages (`/expenses`), form endpoints (`/theme`, `/auth/*`), Topcoat's
+/// runtime/assets (`/_topcoat/*`) and the old API prefix.
+const RESERVED: &[&str] = &["api", "_app", "_topcoat", "auth", "expenses", "theme"];
 
 /// Generate a random slug (not checked for uniqueness).
 pub fn generate_slug() -> String {
@@ -72,7 +73,10 @@ mod tests {
       "with space",
       "API",
       "_app",
+      "_topcoat",
       "expenses",
+      "theme",
+      "Auth",
       "é",
     ] {
       assert!(validate_slug(bad).is_err(), "{bad} should be rejected");
