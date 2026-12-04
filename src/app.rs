@@ -102,6 +102,10 @@ pub fn router(state: AppState, assets: AssetSource) -> Router {
     .with(state)
     .assets(assets.load())
     .layer(LayerFn::new(None::<&Path>, not_found_page))
+    .layer(LayerFn::new(
+      None::<&Path>,
+      crate::features::auth::relay_session_cookies,
+    ))
     .layer(CookieLayer::new())
     // Register the runtime after the application layers so reruns use them too.
     .layer(RuntimeLayer::new())

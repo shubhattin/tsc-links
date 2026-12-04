@@ -15,7 +15,7 @@ use reqwest::header::{COOKIE, HeaderMap as ReqwestHeaders, ORIGIN, SET_COOKIE};
 use serde::{Deserialize, Serialize};
 use topcoat::{
   Result,
-  context::{Cx, context, memoize},
+  context::{Cx, context, memoize, try_context},
   router::{
     content::Form,
     error::{forbidden, internal_server_error, unauthorized},
@@ -113,11 +113,44 @@ pub async fn current_user(cx: &Cx) -> Result<Option<User>> {
       eprintln!("better auth get-session failed: {e}");
       internal_server_error(e)
     })?;
+  // Session refreshes (Better Auth's `updateAge`) come back as Set-Cookie;
+  // hand them to `relay_session_cookies` so the browser's cookie is extended.
+  if let Some(relay) = try_context::<SessionCookies>(cx) {
+    let mut pending = relay.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    pending.extend(relay_cookies(res.headers()).into_iter().map(|(_, v)| v));
+  }
   let body = res
     .json::<Option<SessionResponse>>()
     .await
     .map_err(internal_server_error)?;
   Ok(body.map(|s| s.user))
+}
+
+/// `Set-Cookie` values from `get-session`, collected during a request.
+#[derive(Default)]
+pub struct SessionCookies(std::sync::Mutex<Vec<http::HeaderValue>>);
+
+/// Pathless layer: appends the auth server's session-refresh cookies (if
+/// any) to the response. Without it, server-side session lookups would let
+/// the browser's session cookie expire even for active users.
+pub fn relay_session_cookies<'a>(
+  cx: &'a Cx,
+  body: topcoat::router::Body,
+  next: topcoat::router::Next<'a>,
+) -> topcoat::router::LayerFuture<'a> {
+  Box::pin(async move {
+    let cx = cx.with(SessionCookies::default());
+    let mut response = next.run(&cx, body).await?;
+    if let Some(relay) = try_context::<SessionCookies>(&cx) {
+      let pending = std::mem::take(
+        &mut *relay.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner),
+      );
+      for value in pending {
+        response.headers_mut().append(http::header::SET_COOKIE, value);
+      }
+    }
+    Ok(response)
+  })
 }
 
 /// Local UI testing without a running auth server: with `DEV_FAKE_ADMIN=1`,
