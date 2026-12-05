@@ -5,9 +5,9 @@
 //! `components::expenses`) is a separate WASM chunk.
 //!
 //! Data: `sources_query()` and `expenses_query()` keyed by month. Switching
-//! months changes the key, so an uncached month shows the skeleton
-//! (`Suspense`) while a cached one renders at once; hovering the month arrows
-//! prefetches.
+//! months changes the key, so an uncached month shows the skeleton while a
+//! cached one renders at once, and a refresh keeps the cards on screen.
+//! Hovering the month arrows prefetches.
 
 use leptos::prelude::*;
 use leptos_fetch::QueryClient;
@@ -30,6 +30,7 @@ use crate::components::ui::empty::{Empty, EmptyDescription, EmptyHeader, EmptyMe
 use crate::components::ui::icon::*;
 use crate::components::ui::skeleton::Skeleton;
 use crate::queries::{expenses_query, sources_query};
+use crate::utils::browser::after_hydration;
 use crate::utils::expenses::{MONTH_PARAM, Month, SourceMonthTotal, format_inr, totals_by_source};
 
 pub struct ExpensesPage;
@@ -161,7 +162,15 @@ fn ExpensesView() -> impl IntoView {
 
   let sources = client.resource(sources_query(), || ());
   let expenses = client.resource(expenses_query(), move || month.get().key());
-  let fetching = client.subscribe_is_fetching(expenses_query(), move || month.get().key());
+  let fetching_sources = client.subscribe_is_fetching(sources_query(), || ());
+  let fetching_month = client.subscribe_is_fetching(expenses_query(), move || month.get().key());
+  let fetching = after_hydration(Signal::derive(move || {
+    fetching_sources.get() || fetching_month.get()
+  }));
+  // A month with nothing cached yet is loading (a refresh is not): the month
+  // content shows the skeleton meanwhile.
+  let loading_month =
+    after_hydration(client.subscribe_is_loading(expenses_query(), move || month.get().key()));
   let source_list = Signal::derive(move || sources.get().and_then(Result::ok).unwrap_or_default());
 
   let creating = RwSignal::new(false);
@@ -310,12 +319,19 @@ fn ExpensesView() -> impl IntoView {
           </div>
         </div>
 
-        // Keyed by month: an uncached month shows the skeleton while it loads.
-        <Suspense fallback=MonthSkeleton>
+        // A `Transition`: its fallback only covers the first load. Switching
+        // to an uncached month shows the skeleton (`loading_month`), while a
+        // refresh, or a write's refetch, keeps the cards on screen until the
+        // new data arrives. A `Suspense` flashed the skeleton on every
+        // refetch.
+        <Transition fallback=MonthSkeleton>
           // A plain reactive closure (not `Suspend`): every refetch rebuilds
           // the cards under a fresh owner, so their local state (expanded,
           // delete confirm) stays alive.
           {move || {
+            if loading_month.get() {
+              return Some(MonthSkeleton().into_any());
+            }
             let (s, e) = (sources.get()?, expenses.get()?);
             let (s, e) = match (s, e) {
               (Ok(s), Ok(e)) => (s, e),
@@ -442,7 +458,7 @@ fn ExpensesView() -> impl IntoView {
                 .into_any(),
             )
           }}
-        </Suspense>
+        </Transition>
       </section>
     </div>
 

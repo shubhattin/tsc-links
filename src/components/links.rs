@@ -38,7 +38,7 @@ use crate::components::ui::toast::use_toasts;
 use crate::components::ui::tooltip::Tooltip;
 use crate::queries::links_query;
 use crate::utils::browser::{
-  copy_to_clipboard, current_host, short_url, short_url_display, time_ago,
+  after_hydration, copy_to_clipboard, current_host, short_url, short_url_display, time_ago,
 };
 use crate::utils::slug::validate_slug;
 
@@ -77,7 +77,7 @@ pub fn LinkList(#[prop(into)] on_add: Callback<()>) -> impl IntoView {
   let client: QueryClient = expect_context();
   let toasts = use_toasts();
   let links = client.resource(links_query(), || ());
-  let fetching = client.subscribe_is_fetching(links_query(), || ());
+  let fetching = after_hydration(client.subscribe_is_fetching(links_query(), || ()));
 
   let search = RwSignal::new(String::new());
   let search_ref = NodeRef::<html::Input>::new();
@@ -157,8 +157,10 @@ pub fn LinkList(#[prop(into)] on_add: Callback<()>) -> impl IntoView {
           "Links"
           <Transition>{move || count().map(|n| view! { <Badge variant=BadgeVariant::Secondary>{n}</Badge> })}</Transition>
         </h2>
-        <div class="flex items-center gap-1.5">
-          <InputGroup class="w-56 sm:w-64">
+        // Full width below `sm`, where the search box shrinks so Shorten
+        // stays on screen.
+        <div class="flex w-full min-w-0 items-center gap-1.5 sm:w-auto">
+          <InputGroup class="min-w-0 flex-1 sm:w-64 sm:flex-none">
             <InputGroupAddon>
               <Icon icon=LuSearch />
             </InputGroupAddon>
@@ -189,7 +191,7 @@ pub fn LinkList(#[prop(into)] on_add: Callback<()>) -> impl IntoView {
               class=Signal::derive(move || if fetching.get() { "animate-spin motion-reduce:animate-none".to_owned() } else { String::new() })
             />
           </Button>
-          <Button on:click=move |_| on_add.run(())>
+          <Button class="shrink-0" on:click=move |_| on_add.run(())>
             <Icon icon=LuPlus />
             "Shorten"
           </Button>
