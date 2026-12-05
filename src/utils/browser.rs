@@ -93,6 +93,22 @@ pub fn time_ago(rfc3339: &str) -> String {
   "just now".to_owned()
 }
 
+/// `state`, but `false` during SSR and the hydration pass.
+///
+/// For UI that reflects a query's fetch state (a spinning refresh icon). On
+/// the server a resource's fetch can already be running when the markup is
+/// rendered (it is on Vercel), so `subscribe_is_fetching` renders `true`.
+/// Hydration keeps the server's attributes, while the browser's own signal
+/// starts at `false` and never changes, so the button stayed disabled and
+/// spinning. Effects only run in the browser after hydration, so both sides
+/// render the idle state and the real one takes over from there.
+pub fn after_hydration(state: leptos::prelude::Signal<bool>) -> leptos::prelude::Signal<bool> {
+  use leptos::prelude::*;
+  let hydrated = RwSignal::new(false);
+  Effect::new(move |_| hydrated.set(true));
+  Signal::derive(move || hydrated.get() && state.get())
+}
+
 /// Navigate the whole page (leaves the app, e.g. to an OAuth provider).
 pub fn hard_navigate(url: &str) {
   #[cfg(feature = "hydrate")]

@@ -113,6 +113,15 @@ found while building it.
 - Hydration must match: anything that depends on the browser (theme choice,
   `location.host`) is computed the same way on both sides
   (`utils::browser::current_host`) or set in an effect after hydration.
+- Hydration keeps the server's attributes. `subscribe_is_fetching` can be
+  `true` while SSR renders (on Vercel it is), and the browser's signal then
+  stays `false`: the refresh button was stuck disabled and spinning. Wrap
+  fetch-state UI in `utils::browser::after_hydration`.
+- `Suspense` shows its fallback again on every refetch; `Transition` only
+  before its first render. The admin gate and the expenses month content
+  are `Transition`s (a gate `Suspense` blanked the page on refresh). For a
+  skeleton on uncached keys only (a new month), use `subscribe_is_loading`:
+  it is `true` only while a key with no cached value loads.
 
 ## UI primitives (`components/ui`)
 

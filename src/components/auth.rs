@@ -33,8 +33,12 @@ pub fn use_session() -> SessionResource {
 pub fn AdminGate(children: ChildrenFn) -> impl IntoView {
   let session = use_session();
   let children = StoredValue::new(children);
+  // A `Transition`, not a `Suspense`: the skeleton is only for the first
+  // session load. Page resources that refetch later (a refresh, a month
+  // switch) can register with this boundary too, and a `Suspense` blanked
+  // the whole page behind this skeleton every time they did.
   view! {
-    <Suspense fallback=|| {
+    <Transition fallback=|| {
       view! {
         <div class="space-y-6" aria-busy="true">
           <Skeleton class="h-44 w-full rounded-2xl" />
@@ -63,7 +67,7 @@ pub fn AdminGate(children: ChildrenFn) -> impl IntoView {
           }
         }
       })}
-    </Suspense>
+    </Transition>
   }
 }
 
