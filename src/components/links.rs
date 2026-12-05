@@ -77,7 +77,21 @@ pub fn LinkList(#[prop(into)] on_add: Callback<()>) -> impl IntoView {
   let client: QueryClient = expect_context();
   let toasts = use_toasts();
   let links = client.resource(links_query(), || ());
-  let fetching = client.subscribe_is_fetching(links_query(), || ());
+  // Refresh state is tracked locally: set on click, cleared when the refetch
+  // settles (value updates, ok or err). Previously this used
+  // `subscribe_is_fetching`, which stayed stuck at `true` after hydration even
+  // though the list had loaded. SSR and the first client paint both render
+  // idle, so hydration matches.
+  let manual = RwSignal::new(false);
+  let fetching = Signal::derive(move || manual.get());
+  Effect::new(move |_| {
+    // Only clear on a settled value: a transition to `None` means a fetch is
+    // in flight, so keep spinning.
+    let v = links.get();
+    if v.is_some() && manual.get_untracked() {
+      manual.set(false);
+    }
+  });
 
   let search = RwSignal::new(String::new());
   let search_ref = NodeRef::<html::Input>::new();
@@ -157,8 +171,8 @@ pub fn LinkList(#[prop(into)] on_add: Callback<()>) -> impl IntoView {
           "Links"
           <Transition>{move || count().map(|n| view! { <Badge variant=BadgeVariant::Secondary>{n}</Badge> })}</Transition>
         </h2>
-        <div class="flex items-center gap-1.5">
-          <InputGroup class="w-56 sm:w-64">
+        <div class="flex w-full min-w-0 items-center gap-1.5 sm:w-auto">
+          <InputGroup class="min-w-0 flex-1 sm:w-64 sm:flex-none">
             <InputGroupAddon>
               <Icon icon=LuSearch />
             </InputGroupAddon>
@@ -181,6 +195,7 @@ pub fn LinkList(#[prop(into)] on_add: Callback<()>) -> impl IntoView {
             attr:aria-label="Refresh"
             disabled=fetching
             on:click=move |_| {
+              manual.set(true);
               client.invalidate_query(links_query(), ());
             }
           >
@@ -189,7 +204,7 @@ pub fn LinkList(#[prop(into)] on_add: Callback<()>) -> impl IntoView {
               class=Signal::derive(move || if fetching.get() { "animate-spin motion-reduce:animate-none".to_owned() } else { String::new() })
             />
           </Button>
-          <Button on:click=move |_| on_add.run(())>
+          <Button class="shrink-0" on:click=move |_| on_add.run(())>
             <Icon icon=LuPlus />
             "Shorten"
           </Button>

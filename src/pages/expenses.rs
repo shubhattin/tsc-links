@@ -161,7 +161,16 @@ fn ExpensesView() -> impl IntoView {
 
   let sources = client.resource(sources_query(), || ());
   let expenses = client.resource(expenses_query(), move || month.get().key());
-  let fetching = client.subscribe_is_fetching(expenses_query(), move || month.get().key());
+  // Local refresh flag (see links list): set on click, cleared when either
+  // resource settles. Avoids `subscribe_is_fetching`, which could stick.
+  let manual = RwSignal::new(false);
+  let fetching = Signal::derive(move || manual.get());
+  Effect::new(move |_| {
+    let (s, e) = (sources.get(), expenses.get());
+    if s.is_some() && e.is_some() && manual.get_untracked() {
+      manual.set(false);
+    }
+  });
   let source_list = Signal::derive(move || sources.get().and_then(Result::ok).unwrap_or_default());
 
   let creating = RwSignal::new(false);
@@ -177,6 +186,7 @@ fn ExpensesView() -> impl IntoView {
     creating.set(true);
   };
   let refresh = move || {
+    manual.set(true);
     client.invalidate_query(sources_query(), ());
     client.invalidate_query(expenses_query(), month.get_untracked().key());
   };
