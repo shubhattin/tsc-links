@@ -2,11 +2,5 @@
 	"files.associations": {
 		"*.css": "tailwindcss"
 	},
-	"tailwindCSS.includeLanguages": {
-		"rust": "html"
-	},
-	"tailwindCSS.experimental.classRegex": [
-		"class=\"([^\"]*)\"",
-		"class!\\(([^)]*)\\)"
-	]
+	"rust-analyzer.cargo.features": ["ssr"]
 }

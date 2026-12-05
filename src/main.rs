@@ -1,23 +1,20 @@
-//! Local server. Run with `topcoat dev` (rebuilds, bundles assets, reloads), or
-//! `topcoat asset bundle --bin main && cargo run --bin main`.
+//! Local server: `cargo leptos watch` (or `cargo leptos serve`).
 //!
-//! Listens on `HOST`/`PORT` (default `127.0.0.1:5779`).
+//! cargo-leptos builds the WASM bundle and CSS into `target/site` and sets
+//! `LEPTOS_SITE_ADDR` (127.0.0.1:5779, from `[package.metadata.leptos]`).
 
-use tsc_links::AssetSource;
+use tokio::net::TcpListener;
+
+type DynError = Box<dyn std::error::Error + Send + Sync>;
 
 #[tokio::main]
-async fn main() {
-  let state = match tsc_links::init_state().await {
-    Ok(state) => state,
-    Err(e) => {
-      eprintln!("startup failed: {e}");
-      std::process::exit(1);
-    }
-  };
-  if std::env::var_os("PORT").is_none() {
-    // SAFETY: single-threaded at this point (before the server starts).
-    unsafe { std::env::set_var("PORT", "5779") };
-  }
-  let router = tsc_links::router(state, AssetSource::NextToExecutable);
-  topcoat::start(router).await.unwrap();
+async fn main() -> Result<(), DynError> {
+  let state = tsc_links::server::init::init_state().await?;
+  let addr = state.leptos.site_addr;
+  let app = tsc_links::server::init::router(state);
+
+  let listener = TcpListener::bind(&addr).await?;
+  eprintln!("listening on http://{}", listener.local_addr()?);
+  axum::serve(listener, app).await?;
+  Ok(())
 }

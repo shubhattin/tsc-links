@@ -1,5 +1,5 @@
-# Topcoat 0.12 requires rustc >= 1.99 (Vercel's Rust builder honours this file).
+# Leptos 0.8 + SeaORM 2 (sqlx 0.9 needs >= 1.94). Stable only: rust-ui helper crates that need nightly are vendored.
 [toolchain]
 channel = "1.100"
 profile = "minimal"
-components = ["rustfmt"]
+targets = ["wasm32-unknown-unknown"]

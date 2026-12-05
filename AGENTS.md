@@ -6,169 +6,175 @@ found while building it.
 
 ## Stack
 
-- One Rust crate on [Topcoat](https://github.com/tokio-rs/topcoat) **0.12.1**
-  (pinned). Topcoat's `main` branch has breaking changes since that release:
-  read docs and source at the `v0.12.1` tag, not `main`. Its `llms.txt` is a
-  good API overview.
+- One Rust crate: **Leptos 0.8** (full SSR + hydration) on **axum 0.8**
+  through `leptos_axum`. Built with **cargo-leptos 0.3** (server binary +
+  WASM bundle + Tailwind CSS).
+- **leptos-fetch 0.4** (TanStack-Query-like cache) in front of the server
+  functions. It's used on purpose, as a testbed for query keys, caching and
+  invalidation.
+- UI primitives come from **rust-ui** (https://leptos.rust-ui.com, `ui add`,
+  see `ui_config.toml`), restyled with the old shadcn-svelte class strings.
 - SeaORM 2 on Postgres, Redis slug cache, Better Auth (tsc-users) for auth.
-- Rust toolchain pinned to 1.100 (`rust-toolchain.toml`; Topcoat needs ≥ 1.99).
+- Stable Rust 1.100 (`rust-toolchain.toml`, with the wasm32 target). Don't
+  add crates that enable `leptos/nightly` (rust-ui's `leptos_ui` and `icons`
+  do, which is why their bits are vendored, see below).
 
-## Where things go
+## Layout
 
-- `src/app.rs` + `src/app/`: the module tree **is** the URL tree
-  (`module_router!()`). Keep page functions here; nothing else.
-- `src/views/`: page bodies, procedures (`#[procedure]`), form-post routes.
-- `src/features/`: server logic with no markup (DB, auth, validation).
-- `src/components/`: Topcoat UI components (copied in by `topcoat ui add`,
-  tracked in `components.toml`) plus app components (`toast`, `copy_button`,
-  `app_header`, …). Registry components may be edited, but
-  `topcoat ui update` will then merge with conflict markers.
-- `styles.css` is the old shadcn theme, not Topcoat's stock theme: don't
-  overwrite it with `topcoat ui init` / `topcoat ui update --theme`. Its dark
-  tokens exist twice (`.dark` and the `prefers-color-scheme` block for the
-  System theme); keep both in sync.
-- New top-level paths (pages or form routes) must be added to `RESERVED` in
-  `src/utils/slug.rs`, or a short link could shadow them.
+- `src/app.rs`: HTML shell, `App`, routes. New top-level routes must be added
+  to `RESERVED` in `src/utils/slug.rs`, or a short link could shadow them.
+- `src/pages/`: route components. `/expenses` is a **lazy route**
+  (`#[lazy_route]`): `cargo leptos build --split` puts its code in a separate
+  WASM chunk. Hydration uses `hydrate_lazy`.
+- `src/api/`: `#[server]` functions and the DTOs both sides share.
+  `ApiError` (`api/error.rs`) is the error type of every server function;
+  its messages are shown to users.
+- `src/queries.rs`: leptos-fetch query scopes (one per list).
+- `src/components/`: app components; `components/ui/` is the primitive
+  layer (rust-ui based).
+- `src/server/` (`ssr` only): state, auth extractors, DB entities, Redis,
+  and the axum routes that aren't Leptos.
+- `src/utils/`: shared by server and browser (slug rules, money/month
+  helpers, SSR-safe browser helpers).
 
-## Commands
+## Features and cfgs
 
-```sh
-topcoat dev --bin main               # dev server on 127.0.0.1:5779 with reload
-cargo test --lib                     # unit tests
-cargo clippy --workspace --all-targets
-topcoat fmt --rustfmt                # the formatter (see below)
-./build.sh                           # reproduce the Vercel artifacts
-```
+- `ssr` is a **default** feature because Vercel's Rust builder runs a plain
+  `cargo build --release --bin vercel`. cargo-leptos builds the WASM with
+  `lib-default-features = false` + `hydrate`.
+- Server-only code goes behind `#[cfg(feature = "ssr")]`; browser-only code
+  (web_sys, timers, localStorage) behind `#[cfg(feature = "hydrate")]`.
+  Effects only run in the browser, but `on_cleanup` also runs on the server:
+  never touch `document()` there unguarded.
+- Check both sides:
+  `cargo check --lib` and
+  `cargo check --lib --no-default-features --features hydrate --target wasm32-unknown-unknown`.
 
-Running `target/debug/main` directly needs a matching bundle first:
-`topcoat asset bundle --bin main`.
+## axum vs Leptos
 
-## Formatting
-
-- Use **`topcoat fmt --rustfmt`**: it runs rustfmt and then formats `view!`,
-  `attributes!` and other macro bodies.
-- Plain `cargo fmt` disagrees with it on macro bodies. Running `cargo fmt`
-  after `topcoat fmt` undoes the macro formatting, so don't gate on
-  `cargo fmt --check`.
-- `topcoat fmt --check` keeps flagging `src/components/avatar.rs` even right
-  after formatting (formatter not idempotent there). Ignore it.
-
-## Runtime expressions (`$(…)`) quirks
-
-The expression language is a typed subset of Rust (checked against "surrogate"
-types), translated to JS. What bit us:
-
-- **No `&&` / `||`.** Use nested `if`: `if a { b } else { false }`.
-- **No `let _ = …`.** Only plain identifiers: `let _js = …`.
-- **`raw!` as a statement needs a Rust fallback**, otherwise it lowers to
-  `panic!()` and breaks the next statement: `let _js = raw!("js…", ());`.
-- **Inside `raw!` JS, `${x}` is a runtime wrapper, not a JS value.** Strings:
-  read with `${s}.toString()`, return a string as
-  `new (${s}.constructor)(…)`. Events: the DOM event is `${e}.inner`.
-- **`.read()` on a record's `bool`/integer field gives a reference** that
-  won't type-check in conditions or comparisons. Use `.get().field` for those;
-  `.read().text.to_owned()` is fine for strings.
-- Integer literals default to `usize` surrogates: `pick_year.get() - 1i32`
-  for an `i32` signal.
-- `String::contains` wants `&str`: write `hay.contains(query.trim())`.
-- Tuples render as their elements concatenated, which is how dynamic `:href`
-  / `:src` values are built: `("/expenses/", id, "/invoice")`. Every branch
-  of an `if` must produce the same tuple shape.
-- Event closures: `@click=$(|_e: Event| …)`; async ones may `.await`
-  procedures. A procedure's `Err` can't be inspected in the browser, so
-  procedures return `Result<Result<T, String>>` and the inner `Err` carries
-  the user-facing message.
-
-## `view!` quirks
-
-- Boolean attributes need a value: `required=""`, `disabled=""`.
-- Temporaries passed to component props (e.g. `Some(&format!(…))`) don't
-  live long enough: hoist them into a `let` before `Ok(view! { … })`.
-- `:value=$(sig.get())` sets the live value whenever the signal changes; plain
-  `value=` is only a default. For a server-truth checkbox use
-  `:checked=(Expr::from(x).dynamic())`.
-
-## Data flow patterns
-
-- **Refresh after a write:** components read a `version` signal on the server
-  (`let _ = version.get();`). After a procedure succeeds, the handler calls
-  `version.increment()`, which re-renders the page on the server (signals keep
-  their values).
-- **Toasts:** a `Toast` record signal per page, rendered by `toaster`. Bump
-  `seq` on every new toast; the CSS animation restarts on parity change.
-- **File uploads** can't go through procedures. Bills are native multipart
-  forms posted to `/expenses/create` and `/expenses/update`, which redirect
-  back and pass the result through the `flash` cookie. Those routes raise
-  `BodyLimit` (default 2 MiB) to the 4 MiB invoice cap plus overhead.
-- **Navigation loading state:** `month_link` (expenses) sets
-  `data-loading` on `#expenses-month` from a `raw!` click handler; CSS
-  (`group-data-[loading]/month:`) swaps the content for a skeleton. The
-  server's HTML never has the attribute, so the morph on commit clears it
-  and SSR never shows the skeleton. Don't use a signal for this: signal
-  values are sent with the navigation request and would render the skeleton
-  on the server.
-- **Shared UI state:** the expenses page passes signal handles around in plain
-  structs (`ExpenseUi`) and destructures them inside components, because
-  expressions can only capture plain identifiers.
-
-## Router quirks
-
-- Routing misses reach layers as `Err(NotFoundError)`, not a 404 response,
-  and only *pathless* layers see them. A `#[layer]` inside `src/app.rs` gets
-  path `/`, so pathless layers are registered with
-  `LayerFn::new(None::<&Path>, f)` (see `not_found_page`,
-  `relay_session_cookies`).
-- `query_params::<T>(cx)?` fails to compile in pages (the error borrows
-  `cx`); `match` on it instead.
-- `path_param!(x: T else not_found)` still returns a `Result`: `*x(cx)?`.
-- Procedures, shards and form routes have their own HTTP endpoints and skip
-  page guards: **every one must call `require_admin(cx)`**.
-- Cookies (theme, flash, relayed auth cookies) must be set before the response
-  starts streaming: do it at the top of the handler.
+- axum owns only what Leptos can't express (`src/server/init.rs`):
+  `/{slug}` redirects, `GET /api/expenses/{id}/invoice` (raw bytes), and the
+  fallback (static files from `target/site`, then the plain 404 page).
+- Everything else is pages and server functions registered by
+  `leptos_routes_with_context`, wrapped in `server::auth::session_layer`.
+- **Server function URLs are fixed** with `#[server(endpoint = "…")]`
+  (`/api/<endpoint>`). Without it the URL includes a hash of the build
+  directory, and Vercel builds the WASM and the server separately.
+- `.cargo/config.toml` sets `LEPTOS_OUTPUT_NAME` for every build: Leptos
+  picks the WASM file name (`tsc_links.wasm` vs `tsc_links_bg.wasm`) from it
+  at compile time.
 
 ## Auth
 
-- `current_user` is memoized per request and forwards the browser cookie to
-  `${PUBLIC_BETTER_AUTH_URL}/api/auth/get-session`. Its refresh `Set-Cookie`
-  headers are relayed by the pathless `relay_session_cookies` layer.
-- Sign-in / sign-out are form posts. Rust calls Better Auth with an `Origin`
-  header and relays its `Set-Cookie` (cookie domain `.thesanskritchannel.org`
-  in production).
+- `server::auth::{CurrentUser, AdminUser}` are axum `FromRequestParts`
+  extractors. axum routes take them as arguments; server functions call
+  `api::auth::require_admin()`, which runs `AdminUser` on the request `Parts`
+  leptos_axum keeps in context. **Every admin server function calls it
+  first**: the page gate (`AdminGate`) is UX only.
+- `AdminUser` also refuses cross-site writes (`Sec-Fetch-Site`), since the
+  auth cookies are `SameSite=None`.
+- `session_layer` memoizes the Better Auth `get-session` lookup per request
+  (an `Arc` in request extensions, shared with the cloned `Parts`) and
+  relays its session-refresh `Set-Cookie` headers. It resolves the session
+  *before* the handler, because streamed SSR sends headers early.
+- Sign-in / sign-out are server functions: the server calls Better Auth with
+  an `Origin` header and relays its cookies through `ResponseOptions`.
+  Better Auth wants `callbackURL` / `errorCallbackURL` spelled exactly so.
 - Debug builds accept `DEV_FAKE_ADMIN=1` (every request is an admin);
-  release builds compile it out.
-- Locally, tsc-users runs on `localhost:5188` (`bun run dev` in that repo).
+  release builds compile it out. Locally, tsc-users runs on
+  `localhost:5188` (`bun run dev` in that repo).
+
+## Data flow (leptos-fetch)
+
+- Read with `client.resource(scope, || key)` inside `Suspense`/`Transition`.
+  Resources load during SSR and hydrate from the streamed cache.
+- After a write, patch the cache with the row the server returns
+  (`update_query`), or invalidate (`invalidate_query`,
+  `invalidate_query_scope` for every month). Optimistic updates: patch first,
+  roll back on error (link toggle).
+- Prefetch with `prefetch_query` (the month arrows do it on hover).
+- Sign-out clears the whole client (`client.clear()`).
+
+## Leptos quirks hit here
+
+- **Component-local state inside a re-rendered list dies on refetch.** When
+  a resource refetches, the view is rebuilt onto the old DOM, and the old
+  event listeners keep pointing at the old (disposed) signals, so clicks
+  silently do nothing. Render such lists with a keyed `<For>` (the expense
+  cards are keyed by their content, links by `(id, updated_at, enabled)`).
+- Comparisons in attribute values need braces:
+  `disabled={move || a >= b}` (a bare `>` ends the tag in `view!`).
+- A `ViewFn` prop renders once; wrap it (`{move || value.run()}`) to make
+  it reactive.
+- Values captured by `ChildrenFn` (dialog bodies, `Show` children) must be
+  `Copy`: wrap strings in `StoredValue`.
+- `requestAnimationFrame` is paused in background tabs: the floating
+  panels and dialog focus use short `set_timeout`s instead.
+- Hydration must match: anything that depends on the browser (theme choice,
+  `location.host`) is computed the same way on both sides
+  (`utils::browser::current_host`) or set in an effect after hydration.
+
+## UI primitives (`components/ui`)
+
+- Class strings are the old shadcn-svelte ("rhea") ones, so the app looks
+  like the SvelteKit version. `style/tailwind.css` holds the old theme
+  tokens plus shadcn's custom variants (`data-open:`, `data-checked:`, …).
+- rust-ui's interactive components (dialog, dropdown, popover, select,
+  switch, sonner) keep their own state or use inline `<script>`s. Here they
+  are **controlled**: `open`/`checked` signals plus callbacks.
+- Overlays portal to `<body>`. `dialog::use_layer` keeps a stack so Escape
+  closes only the innermost overlay and scroll stays locked while any modal
+  is open. Floating panels are `position: fixed` next to their trigger.
+- `clx!` is vendored from rust-ui's `leptos_ui` (`ui/macros.rs`). Icons come
+  from `icondata_lu` through `ui/icon.rs`.
+- `ui add <name>` writes rust-ui's original component into
+  `src/components/ui/<name>.rs`. Adding a component that already exists
+  overwrites the adapted version, so add new ones only and adapt them the
+  same way (classes, controlled state, stable imports).
 
 ## Domain conventions
 
 - Money is integer minor units (paise / cents); format and parse with the
-  helpers in `features/expenses.rs`, never floats.
-- "Today" and the current month use IST (`+05:30`), not the server's UTC.
+  helpers in `utils/expenses.rs`, never floats. Only ₹ is summed; billed
+  USD/EUR amounts are per-bill reference values.
+- "Today" and the current month use IST (`+05:30`) on both sides.
+- `/expenses` URLs are canonical: the current month and the default filter
+  (`billed`) have no params; other shapes are rewritten with `replace`.
 
-## Assets
+## Commands
 
-- Tailwind CSS (compiled from `styles.css` by `build.rs`), the Topcoat runtime
-  script and icons are Topcoat *assets*. The binary only records asset ids; the
-  files live in a bundle directory (`manifest.toml` + content-hashed files)
-  served at `/_topcoat/assets/*` with immutable caching. Not embedded.
-- `topcoat dev` / `topcoat asset bundle --bin main` write the bundle to
-  `target/<profile>/assets/`; the Vercel function loads `dist/assets/`.
-- A bundle must come from the same build as the binary that serves it.
+```sh
+cargo leptos watch --split          # dev server on 127.0.0.1:5779 with reload
+cargo leptos build --release --split
+cargo test --lib                    # unit tests (ssr side)
+cargo clippy --workspace --all-targets
+cargo fmt --all
+cargo run -p migration -- up        # migrations
+```
+
+cargo-leptos needs the `tailwindcss` standalone CLI on `PATH` if it was
+installed without its download feature (Arch's package): get it from the
+Tailwind releases.
 
 ## Deployment (Vercel)
 
 - Pushes to `main` deploy production (GitHub integration). `vercel deploy`
   makes a preview from the working tree.
-- `build.sh` runs before Vercel's own `cargo build --release --bin vercel`. It
-  builds the binary and runs `tools/asset-bundle` to write `dist/assets/`,
-  which `includeFiles` ships with the function.
-- `api/vercel.rs` adapts `Router::handle` to `vercel_runtime` directly and
-  streams response bodies through a channel (Topcoat's body is `!Sync`). No
-  axum.
+- `scripts/vercel-build.sh` (the `buildCommand`) installs rustup and a
+  prebuilt cargo-leptos, then runs
+  `cargo leptos build --release --split --frontend-only` into `target/site`,
+  the static output directory (`/pkg/*`, favicon, robots). Vercel's CDN
+  serves those before the rewrites.
+- Vercel's Rust builder then compiles `api/vercel.rs` (`vercel_runtime`'s
+  axum layer around the same router). `includeFiles` ships
+  `target/site/pkg/__wasm_split_manifest.json`, which SSR reads to preload
+  the lazy chunk.
 - `vercel.json` needs an explicit `/` rewrite: `/:path*` does not match the
-  root. Files in `public/` are served by the CDN before the rewrite.
+  root.
+- `vercel_runtime` buffers responses, so streamed SSR arrives in one piece
+  on Vercel (it still works, just without early flushes).
 - Previews are behind Vercel Authentication: probe them with
-  `vercel curl <path> --deployment <url>` (this adds a protection-bypass
-  secret to the project the first time).
+  `vercel curl <path> --deployment <url>`.
 - Sign-in cannot work on `*.vercel.app` previews: the auth cookies belong to
   `.thesanskritchannel.org`.
 - Preview env vars point at a different database than production.
@@ -177,5 +183,4 @@ types), translated to JS. What bit us:
 
 - Without a reachable Redis, startup waits ~3s for the connection timeout
   (the cache is then disabled).
-- Stop the dev server with `pkill -x main`. `pkill -f '<pattern>'` can match
-  the invoking shell's own command line.
+- Stop a dev server started outside cargo-leptos with `pkill -x main`.

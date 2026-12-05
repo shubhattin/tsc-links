@@ -1,5 +1,4 @@
-# Vercel builds from source (build.sh); never upload local build output or secrets.
+# Build output is produced on Vercel (scripts/vercel-build.sh, Rust builder).
 target
-dist
-.env*
-!.env.example
+.env
+.env.*

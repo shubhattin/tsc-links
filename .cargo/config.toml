@@ -1,0 +1,9 @@
+# Every build (cargo-leptos locally, plain `cargo build` on Vercel) must agree
+# on the WASM bundle name: Leptos picks `tsc_links.wasm` vs `tsc_links_bg.wasm`
+# from this variable at compile time.
+[env]
+LEPTOS_OUTPUT_NAME = "tsc_links"
+
+# Vercel's Rust builder reads `build.target` from this file and fails when
+# there is no `[build]` table at all.
+[build]

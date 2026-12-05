@@ -1,18 +1,29 @@
-//! tsc-links: short links + expense tracking, one Topcoat app.
+//! tsc-links: short links + expense tracking, as one axum + Leptos app.
 //!
-//! - [`app`]: the module-routed pages (`/`, `/expenses`, `/{slug}` redirects).
-//! - [`features`]: server-side logic (auth, links, expenses), called from pages,
-//!   shards and procedures.
-//! - [`components`]: Topcoat UI components (copied in by `topcoat ui add`) plus
-//!   a few app-specific ones.
-//! - [`entities`] / [`utils`]: SeaORM models and infrastructure (DB, Redis, ids).
+//! - [`app`]: HTML shell, root component, routes.
+//! - [`pages`], [`components`]: the UI (rust-ui based primitives in
+//!   [`components::ui`]).
+//! - [`api`]: `#[server]` functions and shared DTOs; [`queries`]: the
+//!   leptos-fetch query scopes over them.
+//! - [`server`] (`ssr` only): state, auth extractors, database, Redis, and
+//!   the axum routes that aren't Leptos (redirects, invoice downloads).
+//! - [`utils`]: helpers shared by both sides.
 
+#![recursion_limit = "256"]
+
+pub mod api;
 pub mod app;
 pub mod components;
-pub mod entities;
-pub mod features;
-pub mod state;
+pub mod pages;
+pub mod queries;
+#[cfg(feature = "ssr")]
+pub mod server;
 pub mod utils;
-pub mod views;
 
-pub use app::{AssetSource, init_state, router};
+#[cfg(feature = "hydrate")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn hydrate() {
+  console_error_panic_hook::set_once();
+  // `hydrate_lazy`: supports the lazily loaded `/expenses` route.
+  leptos::mount::hydrate_lazy(app::App);
+}

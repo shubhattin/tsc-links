@@ -1,243 +1,196 @@
-//! Sticky top bar: brand, Links/Expenses switch, theme menu, account menu.
-//!
-//! Theme changes and sign-out are plain form POSTs (no client code).
+//! Sticky header: brand, page switcher, theme menu and account menu.
 
-use topcoat::{
-  Result,
-  context::Cx,
-  icon::{icon, iconify::iconify_icon},
-  router::{href, request::original_uri},
-  runtime::link,
-  view::{View, attributes, component, element_id, view},
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+use leptos_fetch::QueryClient;
+use leptos_router::hooks::{use_location, use_navigate};
+
+use crate::api::auth::{User, sign_out};
+use crate::components::auth::use_session;
+use crate::components::theme::{ThemeMode, use_theme};
+use crate::components::ui::avatar::Avatar;
+use crate::components::ui::button::{Button, ButtonLink, ButtonSize, ButtonVariant};
+use crate::components::ui::dropdown_menu::{
+  Align, DropdownMenu, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator,
 };
-
-use super::avatar::{AvatarSize, avatar, avatar_fallback, avatar_image};
-use super::button::{ButtonSize, ButtonVariant, button_variants};
-use super::dropdown_menu::{
-  dropdown_menu, dropdown_menu_content, dropdown_menu_label, dropdown_menu_separator,
-  dropdown_menu_trigger,
+use crate::components::ui::icon::{
+  Icon, LuLink2, LuLogOut, LuMonitor, LuMoon, LuReceiptText, LuSun,
 };
-use super::floating::FloatingAlign;
-use crate::features::auth::User;
-use crate::features::theme::{Theme, theme};
-
-/// Which page the header is on (to link to the other one).
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Section {
-  Links,
-  Expenses,
-}
-
-const MENU_ITEM: &str = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm \
-  whitespace-nowrap outline-none hover:bg-foreground/5 focus-visible:bg-foreground/5 \
-  active:bg-foreground/10 disabled:pointer-events-none disabled:opacity-50 \
-  [&_svg]:size-4 [&_svg]:shrink-0";
+use crate::components::ui::toast::use_toasts;
+use crate::queries::session_query;
 
 #[component]
-pub async fn app_header(cx: &Cx, user: Option<&User>, section: Section) -> Result<impl View> {
-  let current = theme(cx);
-  let uri = original_uri(cx);
-  let return_to = uri
-    .path_and_query()
-    .map_or_else(|| "/".to_owned(), ToString::to_string);
-  let theme_menu = element_id(cx);
-  let account_menu = element_id(cx);
-  let admin = user.is_some_and(User::is_admin);
-
-  Ok(view! {
+pub fn AppHeader() -> impl IntoView {
+  let session = use_session();
+  view! {
     <header class="sticky top-0 z-30 border-b bg-background/80 backdrop-blur">
-        <div
-            class="mx-auto flex h-14 w-full max-w-3xl items-center justify-between px-4"
-        >
-            link(
-                href: href!(crate::app::home),
-                attrs: attributes! {
-                    class="flex items-center gap-2 font-semibold tracking-tight"
-                },
-                <span
-                    class="grid size-7 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm"
-                >
-                    icon(
-                        data: iconify_icon!("lucide:link-2"),
-                        attrs: attributes! { class="size-4" }
-                    )
-                </span>
-                "Links"
-            )
-            <div class="flex items-center gap-1">
-                if admin {
-                    match section {
-                        Section::Expenses => {
-                            link(
-                                href: href!(crate::app::home),
-                                attrs: attributes! {
-                                    class=(topcoat::view::class!(
-                                        button_variants(ButtonVariant::Ghost, ButtonSize::Sm),
-                                        "max-sm:hidden",
-                                    ))
-                                },
-                                "Links"
-                            )
-                        }
-                        Section::Links => {
-                            link(
-                                href: href!(crate::app::expenses::page),
-                                attrs: attributes! {
-                                    class=(topcoat::view::class!(
-                                        button_variants(ButtonVariant::Ghost, ButtonSize::Sm),
-                                        "max-sm:hidden",
-                                    ))
-                                },
-                                "Expenses"
-                            )
-                        }
-                    }
-                }
-
-                dropdown_menu(
-                    dropdown_menu_trigger(
-                        target: &theme_menu,
-                        attrs: attributes! {
-                            aria-label="Theme"
-                            class=(button_variants(
-                                ButtonVariant::Ghost,
-                                ButtonSize::Icon,
-                            ))
-                        },
-                        <span class="hidden dark:contents">
-                            icon(
-                                data: iconify_icon!("lucide:sun"),
-                                attrs: attributes! { class="size-4" }
-                            )
-                        </span>
-                        <span class="contents dark:hidden">
-                            icon(
-                                data: iconify_icon!("lucide:moon"),
-                                attrs: attributes! { class="size-4" }
-                            )
-                        </span>
-                    )
-                    dropdown_menu_content(
-                        id: &theme_menu,
-                        align: FloatingAlign::End,
-                        <form
-                            method="post"
-                            action=(href!(crate::features::theme::set_theme))
-                        >
-                            <input type="hidden" name="return_to" value=(&return_to)>
-                            for option in Theme::ALL {
-                                <button
-                                    type="submit"
-                                    name="theme"
-                                    value=(option.slug())
-                                    class=(MENU_ITEM)
-                                    aria-pressed=(if option == current {
-                                        "true"
-                                    } else {
-                                        "false"
-                                    })
-                                >
-                                    match option {
-                                        Theme::System => {
-                                            icon(data: iconify_icon!("lucide:monitor"))
-                                        }
-                                        Theme::Light => {
-                                            icon(data: iconify_icon!("lucide:sun"))
-                                        }
-                                        Theme::Dark => {
-                                            icon(data: iconify_icon!("lucide:moon"))
-                                        }
-                                    }
-                                    (option.label())
-                                    if option == current {
-                                        <span class="ml-auto pl-4 text-muted-foreground">
-                                            "✓"
-                                        </span>
-                                    }
-                                </button>
-                            }
-                        </form>
-                    )
-                )
-
-                if let Some(user) = user {
-                    dropdown_menu(
-                        dropdown_menu_trigger(
-                            target: &account_menu,
-                            attrs: attributes! { aria-label="Account" class="ml-1 rounded-full" },
-                            avatar(
-                                size: AvatarSize::Sm,
-                                attrs: attributes! { class="size-8" },
-                                avatar_fallback(
-                                    attrs: attributes! { class="text-xs" },
-                                    (user.initials())
-                                )
-                                if let Some(image) = &user.image {
-                                    avatar_image(
-                                        alt: user.name.clone(),
-                                        attrs: attributes! { src=(image) referrerpolicy="no-referrer" }
-                                    )
-                                }
-                            )
-                        )
-                        dropdown_menu_content(
-                            id: &account_menu,
-                            align: FloatingAlign::End,
-                            attrs: attributes! { class="w-60" },
-                            dropdown_menu_label(
-                                attrs: attributes! { class="flex flex-col gap-0.5 font-normal" },
-                                <span class="truncate text-sm font-medium text-foreground">
-                                    (&user.name)
-                                </span>
-                                <span class="truncate text-xs text-muted-foreground">
-                                    (&user.email)
-                                </span>
-                                if admin {
-                                    <span
-                                        class="mt-1 text-[11px] font-medium tracking-wide text-primary uppercase"
-                                    >
-                                        "Admin"
-                                    </span>
-                                }
-                            )
-                            dropdown_menu_separator()
-                            if admin {
-                                match section {
-                                    Section::Expenses => {
-                                        link(
-                                            href: href!(crate::app::home),
-                                            attrs: attributes! { class=(topcoat::view::class!(MENU_ITEM, "sm:hidden")) },
-                                            icon(data: iconify_icon!("lucide:link-2"))
-                                            "Links"
-                                        )
-                                    }
-                                    Section::Links => {
-                                        link(
-                                            href: href!(crate::app::expenses::page),
-                                            attrs: attributes! { class=(topcoat::view::class!(MENU_ITEM, "sm:hidden")) },
-                                            icon(data: iconify_icon!("lucide:receipt-text"))
-                                            "Expenses"
-                                        )
-                                    }
-                                }
-                                dropdown_menu_separator(
-                                    attrs: attributes! { class="sm:hidden" }
-                                )
-                            }
-                            <form
-                                method="post"
-                                action=(href!(crate::features::auth::sign_out))
-                            >
-                                <button type="submit" class=(MENU_ITEM)>
-                                    icon(data: iconify_icon!("lucide:log-out"))
-                                    "Sign out"
-                                </button>
-                            </form>
-                        )
-                    )
-                }
-            </div>
+      <div class="mx-auto flex h-14 w-full max-w-3xl items-center justify-between px-4">
+        <a href="/" class="flex items-center gap-2 font-semibold tracking-tight">
+          <span class="grid size-7 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+            <Icon icon=LuLink2 class="size-4" />
+          </span>
+          "Links"
+        </a>
+        <div class="flex items-center gap-1">
+          <Transition>
+            {move || Suspend::new(async move {
+              let user = session.await.ok().flatten();
+              user.filter(User::is_admin).map(|_| view! { <PageSwitch /> })
+            })}
+          </Transition>
+          <ThemeMenu />
+          <Transition>
+            {move || Suspend::new(async move {
+              session.await.ok().flatten().map(|user| view! { <AccountMenu user /> })
+            })}
+          </Transition>
         </div>
+      </div>
     </header>
-})
+  }
+}
+
+/// Show only the *other* page's link: no self-link for the page being viewed.
+fn on_expenses() -> Signal<bool> {
+  let location = use_location();
+  Signal::derive(move || location.pathname.get().starts_with("/expenses"))
+}
+
+#[component]
+fn PageSwitch() -> impl IntoView {
+  let on_expenses = on_expenses();
+  view! {
+    <Show
+      when=move || on_expenses.get()
+      fallback=|| {
+        view! {
+          <ButtonLink href="/expenses" variant=ButtonVariant::Ghost size=ButtonSize::Sm class="max-sm:hidden">
+            "Expenses"
+          </ButtonLink>
+        }
+      }
+    >
+      <ButtonLink href="/" variant=ButtonVariant::Ghost size=ButtonSize::Sm class="max-sm:hidden">
+        "Links"
+      </ButtonLink>
+    </Show>
+  }
+}
+
+#[component]
+fn ThemeMenu() -> impl IntoView {
+  let theme = use_theme();
+  let item = move |mode: ThemeMode, icon, label: &'static str| {
+    view! {
+      <DropdownMenuItem on_select=move |()| theme.set(mode)>
+        <Icon icon=icon />
+        {label}
+        {move || (theme.0.get() == mode).then_some(" ✓")}
+      </DropdownMenuItem>
+    }
+  };
+  view! {
+    <DropdownMenu
+      align=Align::End
+      trigger=move || {
+        view! {
+          <Button variant=ButtonVariant::Ghost size=ButtonSize::Icon attr:aria-label="Theme">
+            <Icon icon=LuSun class="hidden dark:block" />
+            <Icon icon=LuMoon class="dark:hidden" />
+          </Button>
+        }
+      }
+    >
+      {item(ThemeMode::System, LuMonitor, "System")}
+      {item(ThemeMode::Light, LuSun, "Light")}
+      {item(ThemeMode::Dark, LuMoon, "Dark")}
+    </DropdownMenu>
+  }
+}
+
+#[component]
+fn AccountMenu(user: User) -> impl IntoView {
+  let client: QueryClient = expect_context();
+  let toasts = use_toasts();
+  let navigate = use_navigate();
+  let on_expenses = on_expenses();
+  let signing_out = RwSignal::new(false);
+  let is_admin = user.is_admin();
+  let user = StoredValue::new(user);
+
+  let do_sign_out = move |()| {
+    signing_out.set(true);
+    spawn_local(async move {
+      match sign_out().await {
+        Ok(()) => {
+          // Drop every cached admin query, then show the sign-in screen.
+          client.clear();
+          client.set_query(session_query(), (), Ok(None));
+        }
+        Err(e) => toasts.error_with("Sign-out failed", &e.to_string()),
+      }
+      signing_out.set(false);
+    });
+  };
+
+  view! {
+    <DropdownMenu
+      align=Align::End
+      class="w-60"
+      trigger=move || {
+        let user = user.get_value();
+        view! {
+          <button type="button" class="ml-1 cursor-pointer rounded-full" aria-label="Account">
+            <Avatar image=user.image.clone() alt=user.name.clone() fallback=user.initials() class="size-8" />
+          </button>
+        }
+      }
+    >
+      <DropdownMenuLabel class="flex flex-col gap-0.5 font-normal">
+        <span class="truncate text-sm font-medium text-foreground">{user.get_value().name}</span>
+        <span class="truncate text-xs text-muted-foreground">{user.get_value().email}</span>
+        {is_admin
+          .then(|| {
+            view! { <span class="mt-1 text-[11px] font-medium tracking-wide text-primary uppercase">"Admin"</span> }
+          })}
+      </DropdownMenuLabel>
+      <DropdownMenuSeparator />
+      {is_admin
+        .then(|| {
+          let navigate = navigate.clone();
+          view! {
+            <Show
+              when=move || on_expenses.get()
+              fallback={
+                let navigate = navigate.clone();
+                move || {
+                  let navigate = navigate.clone();
+                  view! {
+                    <DropdownMenuItem class="sm:hidden" on_select=move |()| navigate("/expenses", Default::default())>
+                      <Icon icon=LuReceiptText />
+                      "Expenses"
+                    </DropdownMenuItem>
+                  }
+                }
+              }
+            >
+              {
+                let navigate = navigate.clone();
+                view! {
+                  <DropdownMenuItem class="sm:hidden" on_select=move |()| navigate("/", Default::default())>
+                    <Icon icon=LuLink2 />
+                    "Links"
+                  </DropdownMenuItem>
+                }
+              }
+            </Show>
+            <DropdownMenuSeparator class="sm:hidden" />
+          }
+        })}
+      <DropdownMenuItem disabled=signing_out on_select=do_sign_out>
+        <Icon icon=LuLogOut />
+        "Sign out"
+      </DropdownMenuItem>
+    </DropdownMenu>
+  }
 }

@@ -1,5 +1,7 @@
 /target
 /dist
-.vercel
-.env*
+node_modules
+.vercel/
+.env
+.env.*
 !.env.example
