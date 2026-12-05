@@ -6,5 +6,8 @@ use super::cn;
 
 #[component]
 pub fn Skeleton(#[prop(into, optional)] class: String) -> impl IntoView {
-  view! { <div data-slot="skeleton" class=cn("animate-pulse rounded-2xl bg-muted", &class)></div> }
+  // `bg-muted` is darker than the background in dark mode, so skeletons looked
+  // like holes. Keep it for light mode, use a translucent foreground wash in
+  // dark mode instead.
+  view! { <div data-slot="skeleton" class=cn("animate-pulse rounded-2xl bg-muted dark:bg-muted-foreground/20", &class)></div> }
 }
