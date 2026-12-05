@@ -149,6 +149,14 @@ found while building it.
 - "Today" and the current month use IST (`+05:30`) on both sides.
 - `/expenses` URLs are canonical: the current month and the default filter
   (`billed`) have no params; other shapes are rewritten with `replace`.
+- Invoices are `bytea` in Postgres (TOAST already compresses them with lz4;
+  app-level gzip/brotli was measured and isn't worth it yet). The preview
+  dialog shows PDFs in an `<iframe>` where the browser has an inline viewer
+  (desktop) and draws them with pdf.js elsewhere (phones: Chrome on Android
+  only offers "Open"). pdf.js is vendored in `public/vendor/pdfjs-<version>/`
+  and called through `js_sys` (`components/expenses/invoice.rs`): to upgrade,
+  add a new versioned folder and change `BASE`, never overwrite in place
+  (Cloudflare caches `.js`/`.mjs` in browsers for hours).
 
 ## Commands
 
