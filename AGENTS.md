@@ -178,6 +178,15 @@ Tailwind releases.
   axum layer around the same router). `includeFiles` ships
   `target/site/pkg/__wasm_split_manifest.json`, which SSR reads to preload
   the lazy chunk.
+- `/pkg/*` file names are content-hashed in the Vercel build
+  (`LEPTOS_HASH_FILES=true`). Cloudflare sits in front and gives `.js`/`.css`
+  a 4-hour browser TTL but not `.wasm`, so with fixed names a browser could
+  run a cached `tsc_links.js` against a newer `tsc_links.wasm` after a
+  deploy: the page rendered but never hydrated. The script copies
+  cargo-leptos' `target/release/hash.txt` to `target/vercel/hash.txt`
+  (shipped by `includeFiles`); `server::init::leptos_options` points Leptos
+  at it, and the shell links the CSS with `HashedStylesheet`. Local dev
+  stays unhashed.
 - `vercel.json` needs an explicit `/` rewrite: `/:path*` does not match the
   root.
 - `vercel_runtime` buffers responses, so streamed SSR arrives in one piece

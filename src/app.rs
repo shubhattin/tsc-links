@@ -6,7 +6,7 @@
 
 use leptos::prelude::*;
 use leptos_fetch::QueryClient;
-use leptos_meta::{MetaTags, Title, provide_meta_context};
+use leptos_meta::{HashedStylesheet, MetaTags, Title, provide_meta_context};
 use leptos_router::components::{Route, Router, Routes};
 use leptos_router::{Lazy, path};
 
@@ -27,7 +27,8 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
         // Theme class before first paint (no flash of the wrong theme).
         <script inner_html=THEME_SCRIPT></script>
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-        <link rel="stylesheet" id="leptos" href="/pkg/tsc_links.css" />
+        // `/pkg/tsc_links.css`, or its content-hashed name in production.
+        <HashedStylesheet options=options.clone() id="leptos" />
         <AutoReload options=options.clone() />
         <HydrationScripts options />
         <MetaTags />
