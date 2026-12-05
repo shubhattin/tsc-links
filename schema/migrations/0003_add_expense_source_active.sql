@@ -1,1 +1,0 @@
-ALTER TABLE "expense_sources" ADD COLUMN "active" boolean DEFAULT true NOT NULL;

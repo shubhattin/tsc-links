@@ -1,11 +1,5 @@
-//! Shared helpers: env config, database pool, Redis link cache, id / slug
-//! generation and validation.
-//!
-//! App wiring (`app`, `state`, `auth`, `openapi`, `routes`, `entities`) lives
-//! at the crate root; everything here is supporting infrastructure.
+//! Helpers shared by the server and the browser.
 
-pub mod cache;
-pub mod config;
-pub mod db;
-pub mod id;
+pub mod browser;
+pub mod expenses;
 pub mod slug;

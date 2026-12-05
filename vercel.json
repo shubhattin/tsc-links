@@ -1,36 +1,19 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "bun install",
-  "buildCommand": "bun run --cwd frontend build",
-  "outputDirectory": "frontend/build",
+  "installCommand": "echo 'no install step'",
+  "buildCommand": "bash scripts/vercel-build.sh",
+  "outputDirectory": "target/site",
   "regions": ["bom1"],
   "functions": {
     "api/vercel.rs": {
       "maxDuration": 30,
-      "regions": ["bom1"]
+      "regions": ["bom1"],
+      "includeFiles": "target/site/pkg/__wasm_split_manifest.json"
     }
   },
   "rewrites": [
-    {
-      "source": "/expenses",
-      "destination": "/expenses.html"
-    },
-    {
-      "source": "/expenses/",
-      "destination": "/expenses.html"
-    },
-    {
-      "source": "/api/:path*",
-      "destination": "/api/vercel"
-    },
-    {
-      "source": "/:slug",
-      "destination": "/api/vercel"
-    },
-    {
-      "source": "/:slug/",
-      "destination": "/api/vercel"
-    }
+    { "source": "/", "destination": "/api/vercel" },
+    { "source": "/:path*", "destination": "/api/vercel" }
   ]
 }
