@@ -33,6 +33,11 @@ use crate::server::state::AppState;
 /// with plain `cargo build`, so the env var cargo-leptos sets may be missing.
 const OUTPUT_NAME: &str = "tsc_links";
 
+/// cargo-leptos' hash file from the Vercel build (`scripts/vercel-build.sh`),
+/// shipped with the function by `includeFiles` in `vercel.json`. Relative to
+/// the working directory, like `site-root`.
+const VERCEL_HASH_FILE: &str = "target/vercel/hash.txt";
+
 fn leptos_options() -> LeptosOptions {
   let mut options = leptos::config::get_configuration(None)
     .map(|c| c.leptos_options)
@@ -42,6 +47,20 @@ fn leptos_options() -> LeptosOptions {
   }
   if !cfg!(debug_assertions) {
     options.env = Env::PROD;
+  }
+  // The Vercel build content-hashes the `/pkg/*` file names, so a browser
+  // never runs a cached JS glue file against a newer WASM (Cloudflare gives
+  // JS and CSS a 4-hour browser TTL, but not .wasm: the page then rendered
+  // and never hydrated). Leptos looks for the hash file next to the
+  // executable, which Vercel doesn't control; an absolute path replaces
+  // that. Under cargo-leptos (which always sets `LEPTOS_HASH_FILES`) the
+  // configured behavior stands.
+  if std::env::var_os("LEPTOS_HASH_FILES").is_none()
+    && let Ok(path) = std::path::absolute(VERCEL_HASH_FILE)
+    && path.is_file()
+  {
+    options.hash_files = true;
+    options.hash_file = path.to_string_lossy().into();
   }
   options
 }

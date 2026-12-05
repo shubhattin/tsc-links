@@ -9,7 +9,7 @@
     "api/vercel.rs": {
       "maxDuration": 30,
       "regions": ["bom1"],
-      "includeFiles": "target/site/pkg/__wasm_split_manifest.json"
+      "includeFiles": "{target/site/pkg/__wasm_split_manifest*.json,target/vercel/hash.txt}"
     }
   },
   "rewrites": [

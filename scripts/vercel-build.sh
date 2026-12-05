@@ -29,6 +29,12 @@ if ! command -v cargo-leptos >/dev/null || ! cargo-leptos --version | grep -q "$
   install -m755 "$tmp/cargo-leptos-x86_64-unknown-linux-musl/cargo-leptos" "$TOOLS/cargo-leptos"
 fi
 
-rm -rf target/site
-cargo leptos build --release --split --frontend-only
+rm -rf target/site target/vercel
+# Content-hashed `/pkg/*` file names: each deploy gets new URLs, so a browser
+# never pairs a cached `tsc_links.js` with a newer `tsc_links.wasm`
+# (Cloudflare caches JS/CSS for hours in the browser, not .wasm). The server
+# reads the names from the hash file (`server::init::VERCEL_HASH_FILE`).
+LEPTOS_HASH_FILES=true cargo leptos build --release --split --frontend-only
+install -D -m644 target/release/hash.txt target/vercel/hash.txt
+cat target/vercel/hash.txt
 ls -la target/site target/site/pkg
