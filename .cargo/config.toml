@@ -7,3 +7,8 @@ LEPTOS_OUTPUT_NAME = "tsc_links"
 # Vercel's Rust builder reads `build.target` from this file and fails when
 # there is no `[build]` table at all.
 [build]
+# Type-erase Leptos components: one copy of the generic view code instead of
+# one per component instance. ~25% smaller WASM (main + expenses chunk) for a
+# small runtime cost. Must apply to every build (cargo-leptos locally, plain
+# `cargo build` on Vercel) so SSR and hydration agree.
+rustflags = ["--cfg", "erase_components"]
