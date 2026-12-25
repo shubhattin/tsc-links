@@ -183,8 +183,8 @@ mod imp {
   use leptos::server_fn::codec::MultipartData;
   use sea_orm::sea_query::Expr;
   use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DbErr, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder,
-    QuerySelect, Set,
+    ActiveModelTrait, ColumnTrait, DatabaseConnection, DbErr, DerivePartialModel, EntityTrait,
+    PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set, Unchanged,
   };
 
   use super::{ExpenseDto, ExpenseForm, ExpenseSourceDto, INVOICE_MAX_BYTES, InvoiceAction};
@@ -444,7 +444,35 @@ mod imp {
 
   /* ---------------- expenses ---------------- */
 
-  fn expense_dto(row: expense::Model) -> ExpenseDto {
+  /// An expense row without its invoice bytes: the list and the save
+  /// response only need to know whether a file is stored, so they never pull
+  /// `invoiceBlob` (de-TOASTed and sent over the wire) out of Postgres.
+  #[derive(Debug, DerivePartialModel)]
+  #[sea_orm(entity = "expense::Entity")]
+  struct ExpenseRow {
+    id: i64,
+    source_key: String,
+    date: chrono::NaiveDate,
+    label: Option<String>,
+    note: Option<String>,
+    billed_cents: Option<i64>,
+    billed_currency: String,
+    inr_paise: i64,
+    invoice_link: Option<String>,
+    invoice_mime: Option<String>,
+    invoice_name: Option<String>,
+    #[sea_orm(from_expr = "expense::Column::InvoiceBlob.is_not_null()")]
+    has_invoice: bool,
+  }
+
+  async fn find_expense(db: &DatabaseConnection, id: i64) -> Result<Option<ExpenseRow>, DbErr> {
+    expense::Entity::find_by_id(id)
+      .into_partial_model::<ExpenseRow>()
+      .one(db)
+      .await
+  }
+
+  fn expense_dto(row: ExpenseRow) -> ExpenseDto {
     ExpenseDto {
       id: row.id,
       source_key: row.source_key,
@@ -455,7 +483,7 @@ mod imp {
       billed_currency: BilledCurrency::from_code(&row.billed_currency),
       inr_paise: row.inr_paise,
       invoice_link: row.invoice_link,
-      has_invoice: row.invoice_blob.is_some(),
+      has_invoice: row.has_invoice,
       invoice_name: row.invoice_name,
       invoice_mime: row.invoice_mime,
     }
@@ -470,6 +498,7 @@ mod imp {
       .filter(expense::Column::Date.lt(month.shift(1).first_day()))
       .order_by_desc(expense::Column::Date)
       .order_by_desc(expense::Column::Id)
+      .into_partial_model::<ExpenseRow>()
       .all(&state.db)
       .await?;
     Ok(rows.into_iter().map(expense_dto).collect())
@@ -621,12 +650,13 @@ mod imp {
     };
 
     let mut model = match form.id {
+      // Only the columns set below are written, so the stored invoice is
+      // never read back just to be kept.
       Some(id) => {
-        let row = expense::Entity::find_by_id(id)
-          .one(&state.db)
-          .await?
-          .ok_or_else(|| ApiError::invalid(EXPENSE_GONE))?;
-        let mut model: expense::ActiveModel = row.into();
+        let mut model = expense::ActiveModel {
+          id: Unchanged(id),
+          ..Default::default()
+        };
         if !form.source_key.trim().is_empty() {
           model.source_key = Set(require_source(&state, &form.source_key).await?);
         }
@@ -664,17 +694,28 @@ mod imp {
     }
     model.updated_at = Set(chrono::Utc::now().fixed_offset());
 
-    let saved = if form.id.is_some() {
-      model.update(&state.db).await
-    } else {
-      model.insert(&state.db).await
+    // No `RETURNING *`: that would send the invoice bytes straight back.
+    let saved = match form.id {
+      Some(id) => expense::Entity::update(model)
+        .exec_without_returning(&state.db)
+        .await
+        .map(|_| id),
+      None => expense::Entity::insert(model)
+        .exec(&state.db)
+        .await
+        .map(|r| r.last_insert_id),
     };
-    match saved {
-      Ok(row) => Ok(expense_dto(row)),
+    let id = match saved {
+      Ok(id) => id,
+      Err(DbErr::RecordNotUpdated) => return Err(ApiError::invalid(EXPENSE_GONE)),
       // Microscopic race: source deleted between the lookup and the write.
-      Err(e) if is_fk_violation(&e) => Err(ApiError::invalid("Unknown expense source")),
-      Err(e) => Err(e.into()),
-    }
+      Err(e) if is_fk_violation(&e) => return Err(ApiError::invalid("Unknown expense source")),
+      Err(e) => return Err(e.into()),
+    };
+    find_expense(&state.db, id)
+      .await?
+      .map(expense_dto)
+      .ok_or_else(|| ApiError::invalid(EXPENSE_GONE))
   }
 
   pub async fn delete_expense(id: i64) -> ApiResult<()> {
